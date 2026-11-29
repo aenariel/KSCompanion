@@ -30,6 +30,7 @@ import io.github.aenariel.ksdailycompanion.data.Log
 import io.github.aenariel.ksdailycompanion.data.Store
 import io.github.aenariel.ksdailycompanion.model.*
 import io.github.aenariel.ksdailycompanion.notify.Notifier
+import io.github.aenariel.ksdailycompanion.notify.Scheduler
 import java.time.ZoneId
 
 fun openNotificationSettings(ctx: Context) {
@@ -160,6 +161,12 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
                 TextButton(onClick = { openNotificationSettings(ctx) }) { Text("Notification settings") }
                 TextButton(onClick = { Notifier.test(ctx) }) { Text("Send a test") }
             }
+            val exact = remember(model.now) { Scheduler.exactAllowed(ctx) }
+            Text(if (exact) "Exact timing: on" else "Exact timing: off — reminders may come late",
+                color = if (exact) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+            if (!exact && android.os.Build.VERSION.SDK_INT >= 31) TextButton(onClick = {
+                startSafely(ctx, Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName)), appDetails(ctx))
+            }) { Text("Allow exact timing") }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Hint("Xiaomi/HyperOS and some other phones stop apps in the background. Turn on Autostart and set Battery saver to \"No restrictions\" for this app.",
                 Modifier.padding(top = 6.dp))
