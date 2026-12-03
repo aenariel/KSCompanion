@@ -187,6 +187,9 @@ object UiPrefs {
     fun setOpen(ctx: android.content.Context, key: String, open: Boolean) = prefs(ctx).edit().putBoolean("card:$key", open).apply()
     fun accent(ctx: android.content.Context): Accent = Accent.of(prefs(ctx).getString("accent", null))
     fun setAccent(ctx: android.content.Context, a: Accent) = prefs(ctx).edit().putString("accent", a.name).apply()
+    /** Developer options (the Log card): hidden until the version line in Settings is tapped 7 times. */
+    fun devMode(ctx: android.content.Context) = prefs(ctx).getBoolean("dev", false)
+    fun setDevMode(ctx: android.content.Context, on: Boolean) = prefs(ctx).edit().putBoolean("dev", on).apply()
 }
 
 /**

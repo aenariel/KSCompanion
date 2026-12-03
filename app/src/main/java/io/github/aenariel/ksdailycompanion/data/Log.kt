@@ -6,7 +6,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-/** Logcat (tag KSDC) plus the last lines in a file, shown in Settings > Log. */
+/** Logcat (tag KSDC) plus the last lines in a file, shown in Settings > Log (developer options: 7 taps on the version line). */
 object Log {
     private const val TAG = "KSDC"
     private const val KEEP = 400

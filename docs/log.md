@@ -2,6 +2,13 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-03 — log behind developer options, "Send log"
+- Settings: the Log card (and the events-file line) only shows after 7 taps on the version line
+  ("N more tap(s)" toast for the last 3); "Hide developer options" inside the card hides it again (UiPrefs "dev").
+- New "Help" card for everyone: "Send the log to Pingu" opens Android's share menu with the log (oldest first),
+  app and Android versions on top. Logging itself is unchanged.
+- Paparazzi: Help card added to `settingsArena`. Not compiled here (no Android SDK): CI only.
+
 ## 2026-12-03 — one-off reminders, automatic star, kingdom event templates
 - One-off reminders per day: "+" on each day card; text, UTC time with local preview, lead times (default 15m),
   optional character; edit or delete by tapping the row; notifications; dropped 7 days after their day; in backups.

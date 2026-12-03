@@ -38,6 +38,20 @@ fun openNotificationSettings(ctx: Context) {
     startSafely(ctx, i, appDetails(ctx))
 }
 
+private const val DEV_TAPS = 7
+
+/** Shares the log (oldest line first) through Android's share menu, with the app and Android versions on top. */
+private fun shareLog(ctx: Context, version: String?) {
+    val lines = Log.read().reversed()
+    Log.i("Share log: ${lines.size} lines")
+    val text = "KSCompanion v${version ?: "?"} · Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\n" +
+        "${lines.size} log lines (UTC):\n\n" + lines.joinToString("\n")
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, "KSCompanion log")
+        .putExtra(Intent.EXTRA_TEXT, text)
+    startSafely(ctx, Intent.createChooser(send, "Send the log to Pingu"))
+}
+
 private fun appDetails(ctx: Context) = Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
 
 private fun startSafely(ctx: Context, vararg intents: Intent) {
@@ -72,6 +86,8 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
     val zone = ZoneId.systemDefault()
     var dialog by remember { mutableStateOf<String?>(null) }   // "leads", "lead:<key>", "prompt", "digest", "paste", "log"
     var showLog by remember { mutableStateOf(false) }
+    var dev by remember { mutableStateOf(UiPrefs.devMode(ctx)) }
+    var taps by remember { mutableStateOf(0) }
     var showFixed by remember { mutableStateOf(false) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -199,7 +215,16 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
             ValueRow("Erase all data", "Erase", "Characters, alliances, kingdoms, picks and settings. Export first if you may want them back.") { dialog = "erase" }
         }
 
-        SectionCard("Log", key = "set-log", defaultOpen = false) {
+        val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null } }
+
+        SectionCard("Help", key = "set-help") {
+            ValueRow("Something wrong? Send the log to Pingu", "Send log",
+                "Opens the share menu: pick your chat with Pingu (Telegram, Discord…). Only the app's technical log is sent.") {
+                shareLog(ctx, version)
+            }
+        }
+
+        if (dev) SectionCard("Log", key = "set-log", defaultOpen = false) {
             Row {
                 TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Hide log" else "Show log") }
                 if (showLog) TextButton(onClick = { Log.clear(); showLog = false }) { Text("Clear") }
@@ -208,11 +233,22 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
                 Text(Log.read().take(200).joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             }
             Hint("Events file: ${st.eventsUrl}")
+            TextButton(onClick = {
+                UiPrefs.setDevMode(ctx, false); dev = false; showLog = false; taps = 0
+                Log.i("Developer options off"); model.toast("Developer options hidden")
+            }) { Text("Hide developer options") }
         }
 
-        val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null } }
         Text("KSCompanion v${version ?: "?"}\nMade by Pingu 🐧 (#1130/#2116)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp))
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp).clickable {
+                // 7 taps on the version line show the developer options (Log card), as in Android's own settings
+                if (dev) return@clickable
+                taps++
+                if (taps >= DEV_TAPS) {
+                    UiPrefs.setDevMode(ctx, true); dev = true
+                    Log.i("Developer options on"); model.toast("Developer options on: Log card added")
+                } else if (taps >= DEV_TAPS - 3) model.toast("${DEV_TAPS - taps} more tap(s) for developer options")
+            })
     }
 
     val d = dialog
