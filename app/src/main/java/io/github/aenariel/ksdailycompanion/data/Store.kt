@@ -33,6 +33,7 @@ object Store {
             Log.i("Bundled events v$bundledVer newer than saved v${s.sharedVersion}: updating")
             s = withShared(s, bundled, bundledVer)
         }
+        withSchema2(s).let { if (it != s) { Log.i("Schema 2: Viking Vengeance switched off in the agenda (its alliance times still show)"); s = it } }
         withGroupLeads(s).let { if (it != s) { Log.i("Moved per-item reminder times to their groups"); s = it } }
         withKingdomNames(s).let { if (it != s) { Log.i("Renamed kingdoms to plain numbers: ${it.kingdoms.keys}"); s = it } }
         withVikings(s).let { if (it != s) { Log.i("Added Viking Vengeance times (not set) to the alliances"); s = it } }

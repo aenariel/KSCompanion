@@ -79,7 +79,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
                     val (tab, text, done) = st
                     ValueRow("${i + 1}. ${tab.icon} $text", if (done) "✓" else "Open") { onGo(tab) }
                 }
-                Hint("Or import a KSDailyAgenda backup in Settings.")
+                Hint("Or import a backup in Settings.")
             } else if (s.characters.size > 1) {
                 Picker("Showing", who, listOf(ALL to "All characters") + s.characters.map { it.id to charLabel(s, it) }) { who = it }
             }

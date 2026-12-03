@@ -127,7 +127,7 @@ private fun CharacterDialog(model: AppModel, start: Character, onClose: () -> Un
                         }
                     }
                     val rows = ArrayList<Triple<String, String, String>>()
-                    for (t in timed.filter { it.group !in groups.keys }) rows += Triple("t:${t.id}", withEmoji(t.emoji, itemTitle(t)), normTime(t.time) ?: t.time)
+                    for (t in timed.filter { it.group !in groups.keys && !isPastOneOff(it, dayOf(model.now)) }) rows += Triple("t:${t.id}", withEmoji(t.emoji, itemTitle(t)), normTime(t.time) ?: t.time)
                     for (g in s.choiceGroups) if (al.timed.any { it.on && it.group == g.group }) rows += Triple("g:${g.group}", shortName(g.group), "legion battles and registration")
                     for (ev in viewFor(s, al.kingdom).cycle.filter { it.on && it.startTime.isNotBlank() }) rows += Triple("c:${ev.id}", withEmoji(ev.emoji, ev.name), ev.startTime)
                     rows += Triple(BATTLE_KEY, withEmoji(BATTLE_EMOJI, BATTLE_TITLE), "Fridays; set the hours in the agenda")

@@ -233,9 +233,19 @@ class EngineTest {
     }
 
     @Test fun eventOptionsAndEternity() {
-        // Viking Vengeance shows on days 1 and 3 only; KvK Matchmaking has no last-day mark; one-day events say so
-        assertTrue(globalEvents(base, d("2026-11-18")).none { it.key == "c:vikings" })
-        assertEquals("day 3/3", eventStatus(globalEvents(base, d("2026-11-19")).first { it.key == "c:vikings" }).let { if (it == "Last day") "day 3/3" else it })
+        // Viking Vengeance is off by default in this app (its alliance times show instead), also after a schema-1 load
+        assertTrue(globalEvents(base, d("2026-11-17")).none { it.key == "c:vikings" })
+        assertFalse(withSchema2(base.copy(schema = 1, shared = shared)).shared.cycle.first { it.id == "vikings" }.on)
+        val vOn = base.copy(shared = base.shared.copy(cycle = base.shared.cycle.map { if (it.id == "vikings") it.copy(on = true) else it }))
+        assertTrue(withSchema2(vOn).shared.cycle.first { it.id == "vikings" }.on)   // schema 2: the user's choice stays
+        assertTrue(mergeOnOff(vOn.shared, shared).cycle.first { it.id == "vikings" }.on)
+        // Switched on, it shows on days 1 and 3 only; KvK Matchmaking has no last-day mark; one-day events say so
+        assertTrue(globalEvents(vOn, d("2026-11-18")).none { it.key == "c:vikings" })
+        assertEquals("day 3/3", eventStatus(globalEvents(vOn, d("2026-11-19")).first { it.key == "c:vikings" }).let { if (it == "Last day") "day 3/3" else it })
+        // A one-off alliance time is past from the day after its date
+        val feast = TimedItem("hf", true, "🍖", "Harvest Feast", "17 UTC", "", Rule("date", date = "2026-12-01"))
+        assertFalse(isPastOneOff(feast, d("2026-12-01"))); assertTrue(isPastOneOff(feast, d("2026-12-02")))
+        assertFalse(isPastOneOff(feast.copy(rule = Rule("every", date = "2026-12-01", every = 2)), d("2027-01-01")))
         val km = globalEvents(base, d("2026-11-29")).first { it.key == "c:kvkmatch" }
         assertEquals("day 2/2", eventStatus(km)); assertTrue(km.highlight)
         assertEquals("Today only", eventStatus(globalEvents(base, d("2026-11-17")).first { it.key == "c:eternity" }))

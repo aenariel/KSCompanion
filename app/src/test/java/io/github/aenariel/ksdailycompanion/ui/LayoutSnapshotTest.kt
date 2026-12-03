@@ -169,7 +169,7 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
                     ValueRow("Before the reset", "15m", "23:45 UTC · 23:45 local") {}
                 }
                 SectionCard("Help") {
-                    ValueRow("Something wrong? Send the log to Pingu", "Send log",
+                    ValueRow("Something wrong? Send the log to Pingu 🐧", "Send log",
                         "Opens the share menu: pick your chat with Pingu (Telegram, Discord…). Only the app's technical log is sent.") {}
                 }
                 CharDots(state.characters, suffix = "legion not set")

@@ -137,6 +137,9 @@ val SHORT_NAMES = mapOf("Swordland Showdown" to "Swordland", "Tri-Alliance Clash
 fun shortName(name: String): String = SHORT_NAMES[name] ?: name
 
 /** Title of an alliance time: "Trap 1", "Swordland (Legion 1)", "Vikings" (the day only shows in the alliance settings). */
+/** A time on a single date (rule "date") whose day is before [today]: it won't happen again. */
+fun isPastOneOff(t: TimedItem, today: Int): Boolean = t.rule.type == "date" && (dnum(t.rule.date) ?: Int.MAX_VALUE) < today
+
 fun itemTitle(t: TimedItem): String = if (t.group == VIKING_GROUP) shortName(t.group) else t.label
 
 /** Cycle offset so that an event of period [every] starts on [date]. */

@@ -61,7 +61,7 @@ private fun startSafely(ctx: Context, vararg intents: Intent) {
 }
 
 /** Keys that can have their own reminder times, with a readable name: Bear Traps first, then legions, other times, events. */
-private fun leadKeys(s: CompanionState): List<Pair<String, String>> {
+private fun leadKeys(s: CompanionState, today: Int): List<Pair<String, String>> {
     val out = LinkedHashMap<String, String>()
     val choice = s.choiceGroups.map { it.group }.toSet()
     out[groupKey(BEAR_GROUP)] = "🐻 $BEAR_GROUP"
@@ -69,10 +69,15 @@ private fun leadKeys(s: CompanionState): List<Pair<String, String>> {
         ?: viewFor(s, s.kingdoms.keys.firstOrNull() ?: "").event(g.ev)?.emoji ?: "", shortName(g.group))
     out[BATTLE_KEY] = withEmoji(BATTLE_EMOJI, BATTLE_TITLE)
     for (se in soloEvents(s)) out[se.key] = withEmoji(s.shared.cycle.firstOrNull { it.id == se.id }?.emoji ?: "", se.name)
-    for (a in s.alliances.values) for (t in a.timed) {
+    // Other times are per alliance: past one-offs are left out, and the alliance (and the date of a one-off) is shown
+    // when there is more than one alliance, so equal names (e.g. Harvest Feast in three alliances) can be told apart
+    for ((aName, a) in s.alliances) for (t in a.timed) {
         if (t.group in choice) continue
-        if (t.group.isNotBlank()) out.putIfAbsent(groupKey(t.group), withEmoji(t.emoji, shortName(t.group)))
-        else out.putIfAbsent("t:${t.id}", withEmoji(t.emoji, t.label))
+        if (t.group.isNotBlank()) { out.putIfAbsent(groupKey(t.group), withEmoji(t.emoji, shortName(t.group))); continue }
+        if (isPastOneOff(t, today)) continue
+        val extra = listOfNotNull(aName.takeIf { s.alliances.size > 1 },
+            t.rule.takeIf { it.type == "date" }?.let { r -> dnum(r.date)?.let { dayLabel(it) } })
+        out.putIfAbsent("t:${t.id}", withEmoji(t.emoji, (listOf(t.label) + extra).joinToString(" · ")))
     }
     for (k in s.kingdoms.keys.ifEmpty { setOf("") }) for (ev in viewFor(s, k).cycle) if (ev.startTime.isNotBlank()) out.putIfAbsent("c:${ev.id}", withEmoji(ev.emoji, ev.name))
     return out.toList()
@@ -119,7 +124,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
             ValueRow("Default: before each event", fmtLeads(st.defaultLeads)) { dialog = "leads" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Hint("Per event (tap to change; empty = default):", Modifier.padding(top = 6.dp))
-            for ((key, label) in leadKeys(s)) {
+            for ((key, label) in leadKeys(s, dayOf(model.now))) {
                 val own = st.leads[key]
                 ValueRow(label, own?.let { fmtLeads(it) } ?: "default") { dialog = "lead:$key" }
             }
@@ -157,7 +162,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         }
 
         SectionCard("Game events", key = "set-events", defaultOpen = false) {
-            Hint("Fixed events v${s.sharedVersion} (cycle from ${s.shared.anchor}), shared with KSDailyAgenda and the same in every kingdom. Switched-off events are hidden from the agenda and the summary.")
+            Hint("Fixed events v${s.sharedVersion} (cycle from ${s.shared.anchor}), the same in every kingdom. Switched-off events are hidden from the agenda and the summary. Found a mistake? Contact the developer (Pingu 🐧).")
             Row {
                 TextButton(onClick = { model.refreshEvents(quiet = false) }) { Text("Check for updates") }
                 TextButton(onClick = { showFixed = !showFixed }) { Text(if (showFixed) "Hide list" else "Show list") }
@@ -200,7 +205,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         }
 
         SectionCard("Backup and import", key = "set-backup") {
-            Hint("Export saves characters, alliances, kingdoms, times, picks and settings. Import also reads a KSDailyAgenda backup (\"Download settings\" or \"Show everything\"): its alliances and kingdoms are added, the rest stays.")
+            Hint("Export saves characters, alliances, kingdoms, times, picks and settings. Import reads a KSCompanion export.")
             Row {
                 TextButton(onClick = { exporter.launch("kscompanion-${diso(dayOf(model.now))}.json") }) { Text("Export") }
                 TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Import file") }
@@ -218,7 +223,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null } }
 
         SectionCard("Help", key = "set-help") {
-            ValueRow("Something wrong? Send the log to Pingu", "Send log",
+            ValueRow("Something wrong? Send the log to Pingu 🐧", "Send log",
                 "Opens the share menu: pick your chat with Pingu (Telegram, Discord…). Only the app's technical log is sent.") {
                 shareLog(ctx, version)
             }
@@ -239,7 +244,9 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
             }) { Text("Hide developer options") }
         }
 
-        Text("KSCompanion v${version ?: "?"}\nMade by Pingu 🐧 (#1130/#2116)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // The countdown goes in the footer itself: a snackbar would cover this line and swallow the next taps
+        val countdown = if (!dev && taps >= DEV_TAPS - 3) "\n${DEV_TAPS - taps} more tap(s) for developer options" else ""
+        Text("KSCompanion v${version ?: "?"}\nMade by Pingu 🐧 (#1130/#2116)$countdown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp).clickable {
                 // 7 taps on the version line show the developer options (Log card), as in Android's own settings
                 if (dev) return@clickable
@@ -247,7 +254,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
                 if (taps >= DEV_TAPS) {
                     UiPrefs.setDevMode(ctx, true); dev = true
                     Log.i("Developer options on"); model.toast("Developer options on: Log card added")
-                } else if (taps >= DEV_TAPS - 3) model.toast("${DEV_TAPS - taps} more tap(s) for developer options")
+                }
             })
     }
 
@@ -260,7 +267,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         }
         d != null && d.startsWith("lead:") -> {
             val key = d.removePrefix("lead:")
-            TextDialog(leadKeys(s).firstOrNull { it.first == key }?.second ?: key, st.leads[key]?.let { fmtLeads(it) } ?: "",
+            TextDialog(leadKeys(s, dayOf(model.now)).firstOrNull { it.first == key }?.second ?: key, st.leads[key]?.let { fmtLeads(it) } ?: "",
                 "Empty = default (${fmtLeads(st.defaultLeads)}). 0m = when it starts.", { dialog = null }) { text ->
                 if (text.isBlank()) setSettings("leads $key default") { it.copy(leads = it.leads - key) }
                 else parseLeads(text)?.let { v -> setSettings("leads $key ${fmtLeads(v)}") { it.copy(leads = it.leads + (key to v)) } } ?: model.toast("Not understood: use e.g. 12h, 2h, 15m")
@@ -308,7 +315,7 @@ private fun PasteDialog(onClose: () -> Unit, onImport: (String) -> Unit) {
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp))
-                Hint("From KSDailyAgenda: Backup and reset → \"Show everything\" or \"Show this alliance\", then copy.")
+                Hint("Paste the text of a KSCompanion export.")
             }
         },
         confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onImport(text) }) { Text("Import") } },

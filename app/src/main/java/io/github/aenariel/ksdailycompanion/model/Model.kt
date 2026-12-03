@@ -198,7 +198,7 @@ val DEFAULT_TRIALS = listOf(
     Trial("🗼", "Radiant Spire", "50/15/35", listOf(6)),
 )
 
-const val SCHEMA = 1
+const val SCHEMA = 2
 const val NONE = "none"
 const val DEFAULT_EVENTS_URL = "https://aenariel.github.io/KSDailyAgenda/events.json"
 
@@ -301,8 +301,19 @@ fun withKingdomNames(s: CompanionState): CompanionState {
 /** Keeps each global event's on/off from the current list, like the agenda does. */
 fun mergeOnOff(current: Shared, incoming: Shared): Shared {
     val onOff = current.cycle.associate { it.id to it.on }
-    return incoming.copy(cycle = incoming.cycle.map { e -> onOff[e.id]?.let { e.copy(on = it) } ?: e })
+    return incoming.copy(cycle = withAppDefaults(incoming).cycle.map { e -> onOff[e.id]?.let { e.copy(on = it) } ?: e })
 }
+
+/** Global events this app switches off by default even when the published file has them on, like Swordland and
+ *  Tri-Alliance: their alliance times already show in the agenda on the days they happen. */
+val OFF_BY_DEFAULT = setOf("vikings")
+
+fun withAppDefaults(shared: Shared): Shared =
+    shared.copy(cycle = shared.cycle.map { if (it.id in OFF_BY_DEFAULT) it.copy(on = false) else it })
+
+/** Schema 1 → 2: Viking Vengeance switched off once (it used to be on by default); later choices are kept. */
+fun withSchema2(s: CompanionState): CompanionState =
+    if (s.schema >= 2) s else s.copy(schema = 2, shared = withAppDefaults(s.shared))
 
 /** Applies the game settings of the published file: Mystic Trials, legion registration days and battle days. */
 fun applySharedConfig(s: CompanionState): CompanionState {
@@ -396,13 +407,13 @@ fun resetFormats(s: CompanionState, shared: Shared, version: Int): CompanionStat
         val cycle = defs.map { d -> mine[d.id]?.let { d.copy(start = if (it.hasStart) mod(it.start, maxOf(1, d.every)) else NO_START) } ?: d } + k.cycle.filter { it.id !in ids }
         kingdoms[name] = k.copy(cycle = cycle)
     }
-    return applyKingdomEvents(applySharedConfig(s.copy(shared = shared, sharedVersion = version, kingdoms = kingdoms)), shared.kingdomEvents)
+    return applyKingdomEvents(applySharedConfig(s.copy(shared = withAppDefaults(shared), sharedVersion = version, kingdoms = kingdoms)), shared.kingdomEvents)
 }
 
 /** First run: no kingdom, alliance or character; the user creates them. */
 fun freshState(shared: Shared, sharedVersion: Int): CompanionState = CompanionState(
     sharedVersion = sharedVersion,
-    shared = shared,
+    shared = withAppDefaults(shared),
     kingdoms = emptyMap(),
     alliances = emptyMap(),
 )

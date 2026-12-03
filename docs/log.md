@@ -2,6 +2,19 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-03 — alert list fixes, Vikings off, no KSDailyAgenda mentions
+- Settings > Reminders: alliance "other times" that were one-offs in the past are left out; with several alliances
+  each row shows the alliance (and the date of a one-off), e.g. "Harvest Feast · Ffs · Tue 01/12". Same filter in a
+  character's "Notify me about".
+- Viking Vengeance switched off by default in the agenda, like Swordland and Tri-Alliance (its alliance times still
+  show): `OFF_BY_DEFAULT` + `withAppDefaults` (fresh state, reset formats, new events), schema 2 migration turns it
+  off once for existing users. The bundled events.json is unchanged (it mirrors KSDailyAgenda's).
+- Developer options: the countdown is in the footer text, not a snackbar (the snackbar covered the line and ate taps).
+- "Send the log to Pingu 🐧".
+- KSDailyAgenda mentions removed from Game events, Backup, Paste, Agenda and the import error (not public yet);
+  Game events says "Found a mistake? Contact the developer (Pingu 🐧)". Importing agenda backups still works.
+- Tests: EngineTest updated (Vikings off, schema 2, isPastOneOff). Run in CI only (no kotlinc in the session).
+
 ## 2026-12-03 — log behind developer options, "Send log"
 - Settings: the Log card (and the events-file line) only shows after 7 taps on the version line
   ("N more tap(s)" toast for the last 3); "Hide developer options" inside the card hides it again (UiPrefs "dev").
