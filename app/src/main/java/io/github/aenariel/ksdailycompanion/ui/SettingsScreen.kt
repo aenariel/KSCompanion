@@ -165,7 +165,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
 
         SectionCard("Game events", key = "set-events", defaultOpen = false) {
             Hint("Fixed events v${s.sharedVersion} (cycle from ${s.shared.anchor}), the same in every kingdom. Switched-off events are hidden from the agenda and the summary. Found a mistake? Contact the developer (Pingu 🐧).")
-            Row {
+            ButtonRow {
                 TextButton(onClick = { model.refreshEvents(quiet = false) }) { Text("Check for updates") }
                 TextButton(onClick = { showFixed = !showFixed }) { Text(if (showFixed) "Hide list" else "Show list") }
             }
@@ -180,7 +180,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         SectionCard("Notifications on this phone", key = "set-notif") {
             Text(if (model.notificationsAllowed) "Allowed" else "Not allowed — reminders will not show",
                 color = if (model.notificationsAllowed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-            Row {
+            ButtonRow {
                 TextButton(onClick = { openNotificationSettings(ctx) }) { Text("Notification settings") }
                 TextButton(onClick = { Notifier.test(ctx) }) { Text("Send a test") }
             }
@@ -193,7 +193,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Hint("Xiaomi/HyperOS and some other phones stop apps in the background. Turn on Autostart and set Battery saver to \"No restrictions\" for this app.",
                 Modifier.padding(top = 6.dp))
-            Row {
+            ButtonRow {
                 TextButton(onClick = {
                     startSafely(ctx,
                         Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
@@ -208,7 +208,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
 
         SectionCard("Backup and import", key = "set-backup") {
             Hint("Export saves characters, alliances, kingdoms, times, picks and settings. Import reads a KSCompanion export.")
-            Row {
+            ButtonRow {
                 TextButton(onClick = { exporter.launch("kscompanion-${diso(dayOf(model.now))}.json") }) { Text("Export") }
                 TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Import file") }
                 TextButton(onClick = { dialog = "paste" }) { Text("Paste") }
@@ -234,7 +234,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         }
 
         if (dev) SectionCard("Log", key = "set-log", defaultOpen = false) {
-            Row {
+            ButtonRow {
                 TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Hide log" else "Show log") }
                 if (showLog) TextButton(onClick = { Log.clear(); showLog = false }) { Text("Clear") }
             }

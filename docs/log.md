@@ -10,6 +10,7 @@ Batch history (newest first). Current state and rules live in the project status
 - `isNewerRelease` (Format.kt): a -dev build comes before the release of the same number; suffixed tags never count.
 - Tests: `releaseVersions` (EngineTest), Paparazzi `updates`. CI only.
 - Fix: at 2× text "Check now" broke letter by letter; the update cards use `ButtonRow` (FlowRow, whole buttons wrap).
+- Settings button rows (Game events, Notifications, Autostart/Battery/App info, Backup, Log) use `ButtonRow` too.
 
 ## 2026-12-03 — alert list fixes, Vikings off, no KSDailyAgenda mentions
 - Settings > Reminders: alliance "other times" that were one-offs in the past are left out; with several alliances

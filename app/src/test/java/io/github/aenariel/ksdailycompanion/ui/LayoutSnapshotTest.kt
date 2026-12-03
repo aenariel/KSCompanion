@@ -185,6 +185,17 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
             Screen {
                 UpdateAvailableCard(info, {}, {})
                 AppUpdatesCard(info, {}, {}, {}, key = null)
+                SectionCard("Notifications on this phone") {
+                    ButtonRow {
+                        androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Notification settings") }
+                        androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Send a test") }
+                    }
+                    ButtonRow {
+                        androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Autostart") }
+                        androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Battery") }
+                        androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("App info") }
+                    }
+                }
             }
         }
     }
