@@ -69,6 +69,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
                     if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings(ctx)
                 }) { Text("Allow notifications") }
             }
+            if (model.updates.showCard) UpdateAvailableCard(model.updates, onOpen = { openUrl(ctx, model.updates.url) }, onDismiss = { model.dismissUpdate() })
             if (s.characters.isEmpty()) SectionCard("Getting started") {
                 val steps = listOf(
                     Triple(Tab.KINGDOMS, "Add your kingdom", s.kingdoms.isNotEmpty()),

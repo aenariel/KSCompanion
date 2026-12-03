@@ -337,6 +337,16 @@ class EngineTest {
         assertEquals(st, applyKingdomEvents(st, listOf(desert, divination, sovereign)))   // stable
     }
 
+    @Test fun releaseVersions() {
+        assertTrue(isNewerRelease("v0.3.2", "0.3.1"))
+        assertTrue(isNewerRelease("v0.3.1", "0.3.1-dev.27"))   // a dev build comes before its release
+        assertFalse(isNewerRelease("v0.3.0", "0.3.1-dev.27"))
+        assertFalse(isNewerRelease("v0.3.1", "0.3.1"))
+        assertTrue(isNewerRelease("v0.10.0", "0.9.9"))
+        assertFalse(isNewerRelease("v0.4.0-beta", "0.3.1"))      // pre-release tags don't count
+        assertFalse(isNewerRelease("latest", "0.3.1"))
+    }
+
     @Test fun oneOffNotes() {
         val ch = Character("a", "Pingu", "My alliance", color = 1)
         val day = d("2026-12-03")

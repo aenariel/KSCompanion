@@ -82,3 +82,19 @@ fun displayEmoji(s: String): String {
 
 /** Emoji + name for display, without empty gaps. */
 fun withEmoji(emoji: String, text: String): String = listOf(displayEmoji(emoji).trim(), text).filter { it.isNotEmpty() }.joinToString(" ")
+
+/**
+ * True when release [tag] ("v0.3.2") is newer than the [installed] version ("0.3.1" or "0.3.2-dev.27").
+ * A -dev build comes before the release of the same number; a release tag with a suffix (pre-release) never counts.
+ */
+fun isNewerRelease(tag: String, installed: String): Boolean {
+    val re = Regex("""^v?(\d+)\.(\d+)(?:\.(\d+))?(-.+)?$""")
+    fun parts(v: String): Pair<List<Int>, Boolean>? = re.find(v.trim())?.let { m ->
+        listOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].ifEmpty { "0" }.toInt()) to m.groupValues[4].isNotEmpty()
+    }
+    val (r, rSuffix) = parts(tag) ?: return false
+    val (i, iSuffix) = parts(installed) ?: return false
+    if (rSuffix) return false
+    for (k in 0..2) if (r[k] != i[k]) return r[k] > i[k]
+    return iSuffix
+}

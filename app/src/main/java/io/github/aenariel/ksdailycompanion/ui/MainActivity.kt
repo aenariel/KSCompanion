@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import io.github.aenariel.ksdailycompanion.data.Log
 import io.github.aenariel.ksdailycompanion.data.Store
+import io.github.aenariel.ksdailycompanion.data.Updates
 import io.github.aenariel.ksdailycompanion.model.CompanionState
 import io.github.aenariel.ksdailycompanion.notify.Notifier
 import io.github.aenariel.ksdailycompanion.notify.Scheduler
@@ -28,6 +29,24 @@ class AppModel(private val ctx: Context) {
     var notificationsAllowed by mutableStateOf(Notifier.allowed(ctx))
     var accent by mutableStateOf(UiPrefs.accent(ctx))
         private set
+
+    var updates by mutableStateOf(Updates.info(ctx))
+        private set
+
+    /** Daily (or forced) update check off the main thread; a forced check shows its result. */
+    fun checkUpdates(force: Boolean) {
+        Thread {
+            val msg = Updates.check(ctx, if (force) "check now" else "app open", force)
+            Handler(Looper.getMainLooper()).post {
+                updates = Updates.info(ctx)
+                if (force && msg != null) message = msg
+            }
+        }.start()
+    }
+
+    fun setUpdatesOn(on: Boolean) { Updates.setOn(ctx, on); updates = Updates.info(ctx); if (on) checkUpdates(force = true) }
+
+    fun dismissUpdate() { Updates.dismiss(ctx, updates.latest); updates = Updates.info(ctx) }
 
     fun chooseAccent(a: Accent) { accent = a; UiPrefs.setAccent(ctx, a); Log.i("Accent: ${a.label}") }
 
@@ -44,6 +63,7 @@ class AppModel(private val ctx: Context) {
         state = Store.load(ctx)
         now = System.currentTimeMillis()
         notificationsAllowed = Notifier.allowed(ctx)
+        updates = Updates.info(ctx)
     }
 
     fun refreshEvents(quiet: Boolean) {
@@ -93,6 +113,7 @@ class MainActivity : ComponentActivity() {
         model = AppModel(applicationContext)
         Scheduler.replan(applicationContext, "app open")
         model.refreshEvents(quiet = true)
+        model.checkUpdates(force = false)
         setContent {
             KsTheme(model.accent) { App(model) }
         }

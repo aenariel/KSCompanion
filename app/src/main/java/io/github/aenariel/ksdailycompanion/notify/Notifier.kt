@@ -21,6 +21,7 @@ object Notifier {
     const val CH_REMINDERS = "reminders"
     const val CH_LEGION = "legion"
     const val CH_DIGEST = "digest"
+    const val CH_UPDATES = "updates"
     const val EXTRA_CHAR = "char"
     const val EXTRA_OCC = "occ"
     const val EXTRA_ITEM = "item"
@@ -35,6 +36,8 @@ object Notifier {
             .apply { description = "Asks which legion each character is in" })
         nm.createNotificationChannel(NotificationChannel(CH_DIGEST, "Daily summary", NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = "Today's events, once a day" })
+        nm.createNotificationChannel(NotificationChannel(CH_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = "Once per new version of the app" })
     }
 
     fun allowed(ctx: Context): Boolean =
@@ -55,6 +58,14 @@ object Notifier {
     private fun show(ctx: Context, id: Int, b: NotificationCompat.Builder) {
         if (!allowed(ctx)) { Log.w("Notifications are not allowed: skipped #$id"); return }
         try { NotificationManagerCompat.from(ctx).notify(id, b.build()) } catch (e: SecurityException) { Log.e("notify #$id refused", e) }
+    }
+
+    /** A new release: tapping opens its page on GitHub. Shown once per release (see Updates). */
+    fun appUpdate(ctx: Context, tag: String, url: String) {
+        val open = PendingIntent.getActivity(ctx, 4343, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        Log.i("Notify app update: $tag")
+        show(ctx, 4343, builder(ctx, CH_UPDATES).setContentTitle("⬆️ KSCompanion $tag is out").setContentText("Tap to open the release page.").setContentIntent(open))
     }
 
     fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)

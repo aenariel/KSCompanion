@@ -54,6 +54,8 @@ private fun shareLog(ctx: Context, version: String?) {
 
 private fun appDetails(ctx: Context) = Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
 
+fun openUrl(ctx: Context, url: String) = startSafely(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
 private fun startSafely(ctx: Context, vararg intents: Intent) {
     for (i in intents) try {
         ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Log.i("Opened ${i.component?.className ?: i.action}"); return
@@ -221,6 +223,8 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         }
 
         val version = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null } }
+
+        AppUpdatesCard(model.updates, onToggle = { model.setUpdatesOn(it) }, onOpen = { openUrl(ctx, model.updates.url) }, onCheck = { model.checkUpdates(force = true) })
 
         SectionCard("Help", key = "set-help") {
             ValueRow("Something wrong? Send the log to Pingu 🐧", "Send log",

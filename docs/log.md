@@ -2,6 +2,14 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-03 — app update check
+- `data/Updates.kt`: GitHub `releases/latest` (pre-releases excluded), at most once a day (app open and alarms),
+  only while the switch is on (default on). Own preferences ("updates"), not in backups.
+- New release: one notification (channel "App updates", opens the release page) and an Agenda card until dismissed,
+  both once per release. Settings → App updates: switch; while on, always the latest release, its link, "Check now".
+- `isNewerRelease` (Format.kt): a -dev build comes before the release of the same number; suffixed tags never count.
+- Tests: `releaseVersions` (EngineTest), Paparazzi `updates`. CI only.
+
 ## 2026-12-03 — alert list fixes, Vikings off, no KSDailyAgenda mentions
 - Settings > Reminders: alliance "other times" that were one-offs in the past are left out; with several alliances
   each row shows the alliance (and the date of a one-off), e.g. "Harvest Feast · Ffs · Tue 01/12". Same filter in a

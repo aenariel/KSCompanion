@@ -176,4 +176,16 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
             }
         }
     }
+
+    @Test
+    fun updates() {
+        val info = io.github.aenariel.ksdailycompanion.data.Updates.Info(true, "0.3.1-dev.28", "v0.3.2",
+            "https://github.com/aenariel/KSCompanion/releases/tag/v0.3.2", dnum("2026-12-03")!! * DAY_MS + 13 * 3_600_000L, "")
+        paparazzi.snapshot {
+            Screen {
+                UpdateAvailableCard(info, {}, {})
+                AppUpdatesCard(info, {}, {}, {}, key = null)
+            }
+        }
+    }
 }

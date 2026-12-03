@@ -86,6 +86,7 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 Scheduler.fire(ctx, intent.action ?: "alarm")
                 Store.syncEventsIfDue(ctx, "alarm")
+                io.github.aenariel.ksdailycompanion.data.Updates.check(ctx, "alarm")
             } catch (e: Exception) {
                 Log.e("Alarm handling failed", e)
             } finally {
