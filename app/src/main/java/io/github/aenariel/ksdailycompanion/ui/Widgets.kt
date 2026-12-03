@@ -65,6 +65,13 @@ fun RowChip(text: String) {
     }
 }
 
+/** Text buttons side by side that wrap to the next line as whole buttons (large text, narrow screens). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ButtonRow(content: @Composable () -> Unit) {
+    FlowRow { content() }
+}
+
 /** "● Pingu  ● Mara": character names with their colour. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
