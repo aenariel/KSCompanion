@@ -19,11 +19,13 @@ with reminder times you choose (e.g. 12 h and 2 h before). Everything stays on t
   from the agenda; shown as "time TBD" until then.
 - **Agenda**: global events once, then each kingdom's own events, then the times; the last day of an event stands out.
 - **Eternity's Reach**: each character picks a slot (2, 5, 11, 14, 16, 18, 21 UTC); asked the day before, then reminded.
+- **One-off reminders**: the "+" on a day card adds a reminder for that day (text, UTC time, how long before,
+  optional character); tap it to edit or delete. Dropped 7 days after its day.
 - **Mystic Trials** of the day with their troop ratio (from the agenda's list).
 - From `events.json` (when published there): Mystic Trials, the possible hours of Eternity's Reach and of the
   Friday battles, and the legion registration and battle days — see the KSDailyAgenda README.
 - Event options from `events.json`: `days` (which days of the event to show), `lastDay` (mark the last day),
-  `highlight` (KvK and Castle Battle stand out). Accent colour is set in Settings → Appearance (blue by default).
+  `highlight` (the event stands out and gets a 🌟). Accent colour is set in Settings → Appearance (blue by default).
 - **Settings → Reset**: reset event formats (global list as published, kingdom events to their default format,
   dates kept) or erase all data.
 
@@ -41,6 +43,8 @@ Same model as [KSDailyAgenda](https://github.com/aenariel/KSDailyAgenda):
   (checked when the app opens and in the background at most every 12 h; a bundled copy in
   `app/src/main/assets/events.json` is used offline).
   Bump `version` there and the app picks it up, keeping each user's on/off choices.
+  `shared.kingdomEvents` holds the kingdom event formats: existing events take the new format and keep their dates;
+  a new one is added to every kingdom without a date ("⚠ start date not set") and shows only once a date is set.
 - Rules are the agenda's: `every` (date + every N days), `event` (event id, day from..to, `unless`), `weekday`, `date`.
   `model/Engine.kt` is a direct port of `cycleHit` / `ruleHits`; `EngineTest` checks it against known dates.
 - *Settings → Import* reads an agenda backup ("Download settings", "Show everything" or "Show this alliance"):

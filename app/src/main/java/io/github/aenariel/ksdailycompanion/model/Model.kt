@@ -7,6 +7,7 @@ data class CycleEvent(
     val id: String,
     val emoji: String = "",
     val name: String,
+    /** Day of the cycle it starts on; [NO_START] for a kingdom event added from events.json whose date is not set yet. */
     val start: Int,
     val len: Int,
     val every: Int,
@@ -19,9 +20,22 @@ data class CycleEvent(
     val days: List<Int> = emptyList(),
     /** Mark the last day (false for e.g. KvK Matchmaking). */
     val lastDay: Boolean = true,
-    /** Stands out in the agenda (KvK, Castle Battle). */
+    /** Stands out in the agenda (KvK, Castle Battle): a star before the icon and a coloured row. */
     val highlight: Boolean = false,
-)
+    /** Kingdom event templates only: name and icon in Gen 4+ kingdoms (Desert Trial -> Champion's Way). */
+    val gen4Name: String = "",
+    val gen4Emoji: String = "",
+) {
+    val hasStart: Boolean get() = start != NO_START
+}
+
+/** Start of a kingdom event whose date is not set yet: never shown until the user sets it. */
+const val NO_START = Int.MIN_VALUE
+
+const val STAR = "🌟"
+
+/** The icon with the highlight star in front, as shown everywhere (the star is never typed in the icon). */
+fun evEmoji(e: CycleEvent): String = if (e.highlight && !e.emoji.startsWith(STAR)) (if (e.emoji.isBlank()) STAR else "$STAR ${e.emoji}") else e.emoji
 
 data class SpecialEvent(
     val id: String,
@@ -67,6 +81,8 @@ data class Shared(
     val trials: List<Trial>? = null,
     val slots: Slots? = null,
     val legions: List<LegionDef>? = null,
+    /** Kingdom events (format only; each kingdom keeps its own dates). */
+    val kingdomEvents: List<CycleEvent>? = null,
 )
 
 /** Possible hours (UTC). */
@@ -153,7 +169,22 @@ data class CompanionState(
     val battles: Map<String, Map<String, List<Int>>> = emptyMap(),
     /** Mystic Trials by weekday, as in the agenda. */
     val trials: List<Trial> = DEFAULT_TRIALS,
+    /** One-off reminders added on a day (castle office, a meeting…). */
+    val notes: List<DayNote> = emptyList(),
 )
+
+/** A one-off reminder on a game day at a UTC time, with its own lead times; optionally tied to a character. */
+data class DayNote(
+    val id: String,
+    val day: Int,
+    val minute: Int,
+    val text: String,
+    val charId: String? = null,
+    val leads: List<Int> = listOf(15),
+)
+
+/** One-off reminders are dropped this many days after their day. */
+const val NOTE_KEEP_DAYS = 7
 
 /** A Mystic Trial with its troop ratio, on weekdays (0 = Monday). */
 data class Trial(val emoji: String, val name: String, val ratio: String, val days: List<Int>)
@@ -187,7 +218,7 @@ fun defaultKingdom(variant: String): Kingdom {
         cycle = listOf(
             CycleEvent("fishing", "🎣", "Fishing Tournament", 1, 3, 28),
             desertEvent(old, CycleEvent("desert", "", "", 2, 3, 14)),
-            CycleEvent("divination", "🔮", "Mystic Divination", 4, 2, 28),
+            CycleEvent("divination", "🔮", "Mystic Divination", 4, 2, 14),
             CycleEvent("cesares", "👹", "Cesares Fury", 12, 3, 28),
         ),
     )
@@ -289,9 +320,68 @@ fun applySharedConfig(s: CompanionState): CompanionState {
     return st.copy(choiceGroups = groups, alliances = alliances)
 }
 
-/** A newer events.json: global events (keeping on/off) and its game settings. */
+/** A newer events.json: global events (keeping on/off), its game settings and its kingdom events. */
 fun withShared(s: CompanionState, incoming: Shared, version: Int): CompanionState =
-    applySharedConfig(s.copy(shared = mergeOnOff(s.shared, incoming), sharedVersion = version))
+    applyKingdomEvents(applySharedConfig(s.copy(shared = mergeOnOff(s.shared, incoming), sharedVersion = version)), incoming.kingdomEvents)
+
+private fun forVariant(t: CycleEvent, old: Boolean): CycleEvent =
+    if (old && t.gen4Name.isNotBlank()) t.copy(name = t.gen4Name, emoji = t.gen4Emoji.ifBlank { t.emoji }) else t
+
+/**
+ * Gives every kingdom the published kingdom events, like the agenda: an event it has (same id, or same name) takes the
+ * new format (length, period, options) and keeps its dates, on/off, name and icon; one it lacks is added without a
+ * date ([NO_START]). Gen 4+ kingdoms get the Gen 4+ name while the event still has the published one. Own events stay.
+ */
+fun applyKingdomEvents(s: CompanionState, templates: List<CycleEvent>?): CompanionState {
+    if (templates.isNullOrEmpty()) return s
+    val kingdoms = LinkedHashMap<String, Kingdom>()
+    for ((name, k) in s.kingdoms) {
+        val old = k.variant == "old"
+        val cycle = k.cycle.toMutableList()
+        for (t in templates) {
+            val f = forVariant(t, old)
+            val names = listOf(t.name, t.gen4Name).filter { it.isNotBlank() }.map { it.lowercase() }
+            val i = cycle.indexOfFirst { it.id == t.id }.takeIf { it >= 0 } ?: cycle.indexOfFirst { it.name.lowercase() in names }
+            if (i < 0) {
+                cycle += f.copy(start = NO_START, on = true, gen4Name = "", gen4Emoji = "")
+                continue
+            }
+            val e = cycle[i]
+            val other = forVariant(t, !old)
+            val renamed = t.gen4Name.isNotBlank() && e.name == other.name
+            cycle[i] = e.copy(
+                id = t.id, len = f.len, every = f.every, showDay = f.showDay, maxDay = f.maxDay, startTime = f.startTime,
+                endTime = f.endTime, days = f.days, lastDay = f.lastDay, highlight = f.highlight,
+                name = if (renamed) f.name else e.name,
+                emoji = if (renamed && (e.emoji.isBlank() || e.emoji == other.emoji)) f.emoji else e.emoji,
+                start = if (e.hasStart) mod(e.start, maxOf(1, f.every)) else NO_START,
+            )
+        }
+        kingdoms[name] = k.copy(cycle = cycle)
+    }
+    return s.copy(kingdoms = kingdoms)
+}
+
+/** Published highlights; an unknown event with a star typed in its icon keeps it as a highlight. */
+private val HIGHLIGHT_IDS = setOf("castle", "kvkmatch", "kvkprep", "kvkbattle")
+private val KNOWN_IDS = setOf("brawl", "merchant", "swordland", "championship", "armament1", "armament2", "officer1", "officer2",
+    "hallheroes", "sanctuary", "beasts", "sg", "glaives", "vikings", "eternity", "roulette", "brew", "allout", "castle",
+    "mobilization", "triclash", "kvkmatch", "kvkprep", "kvkbattle", "fishing", "desert", "divination", "cesares")
+
+/** The star is no longer typed in icons ("🌟 🏰"): it becomes the highlight. Runs on every load; no-op once done. */
+fun withoutTypedStars(s: CompanionState): CompanionState {
+    fun fix(e: CycleEvent): CycleEvent {
+        if (!e.emoji.startsWith(STAR)) return e
+        return e.copy(emoji = e.emoji.removePrefix(STAR).trim(), highlight = if (e.id in KNOWN_IDS) e.id in HIGHLIGHT_IDS else true)
+    }
+    if (s.shared.cycle.none { it.emoji.startsWith(STAR) } && s.kingdoms.values.none { k -> k.cycle.any { it.emoji.startsWith(STAR) } }) return s
+    return s.copy(shared = s.shared.copy(cycle = s.shared.cycle.map(::fix)),
+        kingdoms = LinkedHashMap(s.kingdoms.mapValues { (_, k) -> k.copy(cycle = k.cycle.map(::fix)) }))
+}
+
+/** One-off reminders older than [NOTE_KEEP_DAYS] days are dropped. */
+fun withoutOldNotes(s: CompanionState, today: Int): CompanionState =
+    if (s.notes.none { it.day < today - NOTE_KEEP_DAYS }) s else s.copy(notes = s.notes.filter { it.day >= today - NOTE_KEEP_DAYS })
 
 /**
  * Resets event formats to the published ones: global events become [shared] exactly; each kingdom's default
@@ -303,10 +393,10 @@ fun resetFormats(s: CompanionState, shared: Shared, version: Int): CompanionStat
         val defs = withVariant(defaultKingdom(k.variant), k.variant == "old").cycle
         val ids = defs.map { it.id }.toSet()
         val mine = k.cycle.associateBy { it.id }
-        val cycle = defs.map { d -> mine[d.id]?.let { d.copy(start = mod(it.start, maxOf(1, d.every))) } ?: d } + k.cycle.filter { it.id !in ids }
+        val cycle = defs.map { d -> mine[d.id]?.let { d.copy(start = if (it.hasStart) mod(it.start, maxOf(1, d.every)) else NO_START) } ?: d } + k.cycle.filter { it.id !in ids }
         kingdoms[name] = k.copy(cycle = cycle)
     }
-    return applySharedConfig(s.copy(shared = shared, sharedVersion = version, kingdoms = kingdoms))
+    return applyKingdomEvents(applySharedConfig(s.copy(shared = shared, sharedVersion = version, kingdoms = kingdoms)), shared.kingdomEvents)
 }
 
 /** First run: no kingdom, alliance or character; the user creates them. */

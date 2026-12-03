@@ -34,6 +34,8 @@ fun KingdomsScreen(model: AppModel, modifier: Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text(kingdomTag(name) + if (k.variant == "old") " · Gen 4+" else "", fontWeight = FontWeight.SemiBold)
                     Hint("Alliances: " + alliances.joinToString(", ").ifEmpty { "none" })
+                    val undated = k.cycle.count { it.on && !it.hasStart }
+                    if (undated > 0) ErrorText("⚠ $undated event(s) without a start date: tap to set them")
                     CharactersLine(s.characters.filter { s.alliances[it.alliance]?.kingdom == name })
                     Spacer(Modifier.height(6.dp))
                     for (ev in k.cycle.filter { it.on }) Hint(withEmoji(ev.emoji, ev.name) + " · " + runText(v, ev, today), Modifier.padding(start = 8.dp))
@@ -58,6 +60,7 @@ private fun kingdomView(s: CompanionState, k: Kingdom) = View(s.shared.anchor, k
 
 /** "day 2/3, ends Sat 28/11" or "next Wed 09/12". */
 private fun runText(v: View, ev: CycleEvent, today: Int): String {
+    if (!ev.hasStart) return "⚠ start date not set"
     val h = currentOrNext(v, ev, today)
     return if (h.dayIdx > 0) "now, day ${h.dayIdx}/${h.end - h.start + 1}, ends ${dayLabel(h.end)}" else "next ${dayLabel(h.start)}"
 }
@@ -160,7 +163,7 @@ private fun KingdomDialog(model: AppModel, original: String?, start: Kingdom, on
 @Composable
 private fun RotatingEventDialog(v: View, start: CycleEvent, isNew: Boolean, today: Int, onSave: (CycleEvent) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit) {
     var e by remember { mutableStateOf(start) }
-    var dateText by remember { mutableStateOf(diso(currentOrNext(v, start, today).start)) }
+    var dateText by remember { mutableStateOf(if (start.hasStart) diso(currentOrNext(v, start, today).start) else "") }
     var lenText by remember { mutableStateOf(start.len.toString()) }
     var everyText by remember { mutableStateOf(start.every.toString()) }
     var daysText by remember { mutableStateOf(start.days.joinToString(",")) }

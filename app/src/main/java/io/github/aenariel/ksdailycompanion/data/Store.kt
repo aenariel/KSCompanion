@@ -37,6 +37,8 @@ object Store {
         withKingdomNames(s).let { if (it != s) { Log.i("Renamed kingdoms to plain numbers: ${it.kingdoms.keys}"); s = it } }
         withVikings(s).let { if (it != s) { Log.i("Added Viking Vengeance times (not set) to the alliances"); s = it } }
         withColors(s).let { if (it != s) { Log.i("Gave colours to ${s.characters.count { c -> c.color == 0 }} characters"); s = it } }
+        withoutTypedStars(s).let { if (it != s) { Log.i("Moved typed stars in event icons to the highlight"); s = it } }
+        withoutOldNotes(s, dayOf(System.currentTimeMillis())).let { if (it != s) { Log.i("Dropped ${s.notes.size - it.notes.size} one-off reminders older than $NOTE_KEEP_DAYS days"); s = it } }
         Log.i("Loaded state: ${s.characters.size} characters, ${s.alliances.size} alliances, ${s.kingdoms.size} kingdoms, events v${s.sharedVersion} (${System.currentTimeMillis() - t0} ms)")
         cached = s
         return s

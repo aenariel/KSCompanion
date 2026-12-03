@@ -70,6 +70,10 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
                 Character("c", "GinSoakedLady", "TKO", color = PALETTE[2]),
                 Character("d", "Mara", "VAR", color = PALETTE[4]),
             ),
+            notes = listOf(
+                DayNote("n1", dnum("2026-11-28")!!, 30, "Castle cargo run, bring the long-range marches home first"),
+                DayNote("n2", dnum("2026-11-28")!!, 10 * 60, "Shield up", "c", listOf(15, 60)),
+            ),
         )
     }
     private val fri = dnum("2026-11-27")!!
@@ -122,7 +126,7 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
 
     @Test
     fun agendaScheduledSaturday() {
-        paparazzi.snapshot { Screen { SectionCard(dayLabel(fri + 1)) { Scheduled(fri + 1) } } }
+        paparazzi.snapshot { Screen { SectionCard(dayLabel(fri + 1), trailing = { AddNoteButton {} }) { Scheduled(fri + 1) } } }
     }
 
     @Test

@@ -1,13 +1,13 @@
 {
- "version": 2,
- "updated": "2026-11-27",
+ "version": 5,
+ "updated": "2026-12-03",
  "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
  "shared": {
   "anchor": "2026-11-09",
   "cycle": [
    {
     "id": "brawl",
-    "emoji": "🌟 ",
+    "emoji": "",
     "name": "Alliance Brawl",
     "start": 0,
     "len": 7,
@@ -298,7 +298,7 @@
    },
    {
     "id": "castle",
-    "emoji": "🌟 🏰",
+    "emoji": "🏰",
     "name": "Castle Battle",
     "start": 12,
     "len": 1,
@@ -317,7 +317,7 @@
     "emoji": "🏆",
     "name": "Alliance Mobilization",
     "start": 14,
-    "len": 7,
+    "len": 6,
     "every": 28,
     "on": true,
     "showDay": false,
@@ -346,7 +346,7 @@
    },
    {
     "id": "kvkmatch",
-    "emoji": "🌟 🏰",
+    "emoji": "🏰",
     "name": "KvK: Matchmaking Phase",
     "start": 19,
     "len": 2,
@@ -362,7 +362,7 @@
    },
    {
     "id": "kvkprep",
-    "emoji": "🌟 🏰",
+    "emoji": "🏰",
     "name": "KvK: Prep Phase",
     "start": 21,
     "len": 6,
@@ -378,7 +378,7 @@
    },
    {
     "id": "kvkbattle",
-    "emoji": "🌟 🏰",
+    "emoji": "🏰",
     "name": "KvK Castle Battle",
     "start": 26,
     "len": 1,
@@ -391,6 +391,38 @@
     "days": [],
     "lastDay": true,
     "highlight": true
+   },
+   {
+    "id": "blizzard",
+    "emoji": "⛄",
+    "name": "Blizzard Brawl",
+    "start": 24,
+    "len": 2,
+    "every": 28,
+    "on": true,
+    "showDay": false,
+    "maxDay": 0,
+    "endTime": "",
+    "startTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "finders",
+    "emoji": "🐶",
+    "name": "Finder's Fortune",
+    "start": 13,
+    "len": 3,
+    "every": 14,
+    "on": true,
+    "showDay": false,
+    "maxDay": 0,
+    "endTime": "",
+    "startTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
    }
   ],
   "special": [
@@ -461,7 +493,7 @@
   ],
   "slots": {
    "eternity": [
-    2,
+    3,
     5,
     11,
     14,
@@ -491,6 +523,80 @@
     "regFrom": 3,
     "regTo": 4,
     "battleDay": 6
+   }
+  ],
+  "kingdomEvents": [
+   {
+    "id": "fishing",
+    "emoji": "🎣",
+    "name": "Fishing Tournament",
+    "len": 3,
+    "every": 28,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "desert",
+    "emoji": "🐺",
+    "name": "Desert Trial",
+    "len": 3,
+    "every": 14,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false,
+    "gen4Name": "Champion's Way",
+    "gen4Emoji": "🏆"
+   },
+   {
+    "id": "divination",
+    "emoji": "🔮",
+    "name": "Mystic Divination",
+    "len": 2,
+    "every": 14,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "cesares",
+    "emoji": "👹",
+    "name": "Cesares Fury",
+    "len": 3,
+    "every": 28,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "sovereign",
+    "emoji": "👑",
+    "name": "Call of the Sovereign",
+    "len": 3,
+    "every": 28,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
    }
   ]
  }

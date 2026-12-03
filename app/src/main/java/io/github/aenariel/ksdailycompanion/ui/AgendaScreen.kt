@@ -24,6 +24,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.aenariel.ksdailycompanion.model.*
@@ -42,6 +44,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     var choosing by remember { mutableStateOf<Occurrence?>(null) }
     var battleFor by remember { mutableStateOf<Pair<String, Int>?>(null) }   // alliance, day
     var soloFor by remember { mutableStateOf<Occurrence?>(null) }
+    var noteFor by remember { mutableStateOf<Pair<Int, DayNote?>?>(null) }   // day, reminder being edited (null: new)
     val ctx = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.reload()
@@ -49,7 +52,11 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     }
 
     val shown = s.copy(characters = s.characters.filter { who == ALL || it.id == who })
-    val occ = remember(shown, today) { occurrences(shown, today, today + 6) }
+    // one-off reminders: those without a character always, the others with their character
+    val occ = remember(shown, s.notes, today) {
+        sortOccurrences(occurrences(shown, today, today + 6).filter { it.noteId == null } +
+            noteOccurrences(s, today, today + 6).filter { who == ALL || it.charId.isEmpty() || it.charId == who })
+    }
     val kingdoms = shown.characters.filter { it.on }.mapNotNull { s.alliances[it.alliance]?.kingdom }.distinct()
     val byId = s.characters.associateBy { it.id }
 
@@ -80,7 +87,8 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
         for (n in today..today + 6) {
             val rows = occ.filter { it.day == n }
             item(key = "day$n") {
-                SectionCard((if (n == today) "Today · " else if (n == today + 1) "Tomorrow · " else "") + dayLabel(n)) {
+                SectionCard((if (n == today) "Today · " else if (n == today + 1) "Tomorrow · " else "") + dayLabel(n),
+                    trailing = { AddNoteButton { noteFor = n to null } }) {
                     val global = globalEvents(s, n)
                     if (global.isNotEmpty()) {
                         GroupLabel("🌍 Global")
@@ -96,6 +104,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
                     if (rows.isEmpty() && s.characters.isNotEmpty()) Hint("Nothing with a time.", Modifier.padding(vertical = 4.dp))
                     for ((o, chars) in mergeRows(rows, byId)) OccurrenceRow(o, chars, now, zone) {
                         when {
+                            o.noteId != null -> noteFor = o.day to s.notes.firstOrNull { it.id == o.noteId }
                             o.key == BATTLE_KEY -> battleFor = o.alliance to o.day
                             o.solo != null -> soloFor = o
                             else -> choosing = o
@@ -115,6 +124,58 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     choosing?.let { o -> LegionDialog(model, o) { choosing = null } }
     battleFor?.let { (al, day) -> BattleDialog(model, al, day) { battleFor = null } }
     soloFor?.let { o -> SoloDialog(model, o) { soloFor = null } }
+    noteFor?.let { (day, note) -> NoteDialog(model, day, note) { noteFor = null } }
+}
+
+/** Small round "+" in a day card's title: adds a one-off reminder on that day. */
+@Composable
+internal fun AddNoteButton(onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape, color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier.padding(start = 8.dp).size(36.dp).semantics { contentDescription = "Add a reminder" }) {
+        Box(contentAlignment = Alignment.Center) { Text("+", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** A one-off reminder on a day: text, UTC time, how long before to notify, optional character. */
+@Composable
+private fun NoteDialog(model: AppModel, day: Int, note: DayNote?, onClose: () -> Unit) {
+    val s = model.state
+    var text by remember { mutableStateOf(note?.text ?: "") }
+    var timeText by remember { mutableStateOf(note?.let { timeString(it.minute).removeSuffix(" UTC") } ?: "") }
+    var leadsText by remember { mutableStateOf(fmtLeads(note?.leads ?: listOf(15))) }
+    var charId by remember { mutableStateOf(note?.charId) }
+    val minute = parseTime(timeText)?.takeIf { it < 24 * 60 }
+    val leads = parseLeads(leadsText)
+    val ok = text.isNotBlank() && minute != null && leads != null
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { DialogTitle(NOTE_EMOJI, if (note == null) "Reminder · ${dayLabel(day)}" else dayLabel(day),
+            onDelete = note?.let { n -> { model.update("delete reminder ${n.text}") { st -> st.copy(notes = st.notes.filter { it.id != n.id }) }; onClose() } }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(text, { text = it }, label = { Text("What") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(timeText, { timeText = it.trim() }, label = { Text("Time (UTC), e.g. 00:30") }, singleLine = true,
+                    isError = timeText.isNotEmpty() && minute == null, modifier = Modifier.fillMaxWidth())
+                if (minute != null) Hint(fmtBoth(day * DAY_MS + minute * MIN_MS, ZoneId.systemDefault()))
+                OutlinedTextField(leadsText, { leadsText = it }, label = { Text("Notify before") }, singleLine = true,
+                    isError = leads == null, modifier = Modifier.fillMaxWidth())
+                Hint("e.g. 15m, 1h; 0m = at the time.")
+                if (s.characters.isNotEmpty()) Picker("Character", charId, listOf<Pair<String?, String>>(null to "None") +
+                    s.characters.map { it.id to charLabel(s, it) }, Modifier.padding(top = 8.dp)) { charId = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                val n = DayNote(note?.id ?: newId(), day, minute!!, text.trim(), charId, leads!!)
+                model.update("${if (note == null) "add" else "edit"} reminder ${n.text} ${diso(day)} ${timeString(n.minute)} (${fmtLeads(n.leads)} before)") { st ->
+                    st.copy(notes = if (note == null) st.notes + n else st.notes.map { if (it.id == n.id) n else it })
+                }
+                onClose()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 /** Small accent label inside a day card: GLOBAL, #1130, TIMES. */
@@ -168,8 +229,10 @@ internal fun mergeRows(rows: List<Occurrence>, byId: Map<String, Character>): Li
     for (o in rows) {
         val personal = o.choice != null || o.solo != null
         val k = if (personal) "${o.charId}|${o.key}|${o.minute}|${o.kind}" else "${o.key}|${o.minute}|${o.kind}|${o.title}|${o.where}"
-        val ch = byId[o.charId] ?: continue
-        out.getOrPut(k) { o to ArrayList() }.second += ch
+        val ch = byId[o.charId]
+        if (ch == null && o.noteId == null) continue   // a one-off reminder may have no character
+        val entry = out.getOrPut(k) { o to ArrayList() }
+        if (ch != null) entry.second += ch
     }
     return out.values.toList()
 }
@@ -293,7 +356,7 @@ private fun BattleDialog(model: AppModel, alliance: String, day: Int, onClose: (
 @Composable
 internal fun OccurrenceRow(o: Occurrence, chars: List<Character>, now: Long, zone: ZoneId, onChoose: () -> Unit) {
     val past = o.minute != null && o.atMs < now
-    val clickable = o.choice != null || o.solo != null || o.key == BATTLE_KEY
+    val clickable = o.choice != null || o.solo != null || o.key == BATTLE_KEY || o.noteId != null
     val hl = kvkHighlight()
     val status = when (o.kind) {
         Kind.CHOICE_PENDING -> if (o.solo != null) "time not set" else "legion not set"

@@ -2,6 +2,7 @@ package io.github.aenariel.ksdailycompanion
 
 import io.github.aenariel.ksdailycompanion.model.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -197,7 +198,7 @@ class EngineTest {
         val vv = occurrences(st2, d("2026-11-17"), d("2026-11-19")).filter { it.key == groupKey(VIKING_GROUP) }
         assertEquals(listOf(d("2026-11-17") to 19 * 60), vv.map { it.day to it.minute })
         // Agenda rows: short title, alliance label, character name alone
-        assertEquals("Vikings (Day 1)", vv.single().title)
+        assertEquals("Vikings", vv.single().title)
         assertEquals("Pingu", vv.single().who)
         assertEquals("My alliance, My kingdom", vv.single().where)
     }
@@ -284,5 +285,61 @@ class EngineTest {
         val off = st.copy(settings = st.settings.copy(arenaOn = false))
         assertTrue(dueBetween(off, ms("2026-11-27", "00:00"), ms("2026-11-28", "00:00")).none { it is Due.Arena })
         assertTrue(dueBetween(base, ms("2026-11-27", "00:00"), ms("2026-11-28", "00:00")).none { it is Due.Arena })   // no characters
+    }
+
+    @Test fun starFromHighlight() {
+        val castle = CycleEvent("castle", "🌟 🏰", "Castle Battle", 12, 1, 28)
+        val brawl = CycleEvent("brawl", "🌟 X", "Alliance Brawl", 0, 7, 28)
+        val mine = CycleEvent("x1", "🌟 🎯", "My event", 3, 1, 7)
+        val st = withoutTypedStars(base.copy(shared = base.shared.copy(cycle = listOf(castle, brawl)),
+            kingdoms = mapOf("1" to Kingdom("young", listOf(mine), emptyList()))))
+        val c = st.shared.cycle.first { it.id == "castle" }
+        assertEquals("🏰", c.emoji); assertTrue(c.highlight); assertEquals("🌟 🏰", evEmoji(c))
+        val b = st.shared.cycle.first { it.id == "brawl" }
+        assertEquals("X", b.emoji); assertFalse(b.highlight); assertEquals("X", evEmoji(b))
+        val m = st.kingdoms["1"]!!.cycle.single()
+        assertEquals("🎯", m.emoji); assertTrue(m.highlight)
+        assertEquals(st, withoutTypedStars(st))   // no-op once done
+        // a stale file with the star still typed: never two stars
+        assertEquals("🌟 🏰", evEmoji(castle.copy(highlight = true)))
+    }
+
+    @Test fun kingdomEventTemplates() {
+        val sovereign = CycleEvent("sovereign", "👑", "Call of the Sovereign", 0, 3, 28)
+        val desert = CycleEvent("desert", "🐺", "Desert Trial", 0, 3, 14, gen4Name = "Champion's Way", gen4Emoji = "🏆")
+        val divination = CycleEvent("divination", "🔮", "Mystic Divination", 0, 2, 14)
+        val mineSov = CycleEvent("abc123", "➰", "Call of the Sovereign", 13, 3, 28)
+        val k2116 = defaultKingdom("young").let { it.copy(cycle = it.cycle.map { e -> if (e.id == "divination") e.copy(every = 28, start = 18) else e } + mineSov) }
+        val k1130 = defaultKingdom("old")
+        val st = applyKingdomEvents(base.copy(kingdoms = mapOf("2116" to k2116, "1130" to k1130)), listOf(desert, divination, sovereign))
+        val a = st.kingdoms["2116"]!!.cycle.associateBy { it.id }
+        val b = st.kingdoms["1130"]!!.cycle.associateBy { it.id }
+        // matched by name: takes the id, keeps date, name and icon
+        assertEquals(13, a["sovereign"]!!.start); assertEquals("➰", a["sovereign"]!!.emoji); assertFalse("abc123" in a)
+        // missing: added without a date, never shown
+        assertFalse(b["sovereign"]!!.hasStart)
+        val v = View(base.shared.anchor, st.kingdoms["1130"]!!.cycle, emptyList())
+        assertTrue((d("2026-11-01")..d("2026-12-31")).none { n -> dayEvents(v, n).any { it.name == "Call of the Sovereign" } })
+        // format from the file, date kept (mod the new period)
+        assertEquals(14, a["divination"]!!.every); assertEquals(4, a["divination"]!!.start)
+        // Gen 4+ keeps its own name
+        assertEquals("Champion's Way", b["desert"]!!.name); assertEquals("Desert Trial", a["desert"]!!.name)
+        assertEquals(st, applyKingdomEvents(st, listOf(desert, divination, sovereign)))   // stable
+    }
+
+    @Test fun oneOffNotes() {
+        val ch = Character("a", "Pingu", "My alliance", color = 1)
+        val day = d("2026-12-03")
+        val st = base.copy(characters = listOf(ch), settings = base.settings.copy(arenaOn = false, digestOn = false),
+            notes = listOf(DayNote("n1", day, 30, "Castle office"), DayNote("n2", day, 18 * 60, "Meeting", "a", listOf(60, 0))))
+        val occ = occurrences(st, day, day).filter { it.noteId != null }
+        assertEquals(listOf("Castle office", "Meeting"), occ.map { it.title })
+        assertEquals("", occ[0].who); assertEquals("Pingu", occ[1].who)
+        val due = dueBetween(st, ms("2026-12-02", "23:00"), ms("2026-12-03", "23:59")).filterIsInstance<Due.Reminder>().filter { it.occ.noteId != null }
+        assertEquals(listOf(ms("2026-12-03", "00:15"), ms("2026-12-03", "17:00"), ms("2026-12-03", "18:00")), due.map { it.fireAt }.sorted())
+        assertTrue(due.first { it.occ.noteId == "n1" }.charNames.isEmpty())
+        // dropped a week after their day
+        assertEquals(2, withoutOldNotes(st, day + 7).notes.size)
+        assertEquals(0, withoutOldNotes(st, day + 8).notes.size)
     }
 }

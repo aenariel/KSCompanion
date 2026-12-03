@@ -52,6 +52,7 @@ fun viewFor(state: CompanionState, kingdomName: String): View {
 data class Hit(val start: Int, val end: Int, val dayIdx: Int)
 
 fun cycleHit(v: View, ev: CycleEvent, n: Int): Hit? {
+    if (!ev.hasStart) return null
     val every = max(1, ev.every)
     val len = max(1, ev.len)
     val off = mod(n - v.anchorN - ev.start, every)
@@ -112,6 +113,9 @@ data class Occurrence(
     val who: String = "",
     /** Alliance and kingdom, e.g. "Ffs, #1130". */
     val where: String = "",
+    /** A one-off reminder ([DayNote]): its id, and its own lead times. */
+    val noteId: String? = null,
+    val noteLeads: List<Int>? = null,
 ) {
     val atMs: Long get() = day * DAY_MS + (minute ?: 0) * MIN_MS
 }
@@ -132,14 +136,15 @@ fun charLabel(state: CompanionState, ch: Character): String =
 val SHORT_NAMES = mapOf("Swordland Showdown" to "Swordland", "Tri-Alliance Clash" to "Tri-Alliance", "Viking Vengeance" to "Vikings")
 fun shortName(name: String): String = SHORT_NAMES[name] ?: name
 
-/** Title of an alliance time: "Trap 1", "Swordland (Legion 1)", "Vikings (Day 1)". */
-fun itemTitle(t: TimedItem): String = if (t.group == VIKING_GROUP) "${shortName(t.group)} (${t.label})" else t.label
+/** Title of an alliance time: "Trap 1", "Swordland (Legion 1)", "Vikings" (the day only shows in the alliance settings). */
+fun itemTitle(t: TimedItem): String = if (t.group == VIKING_GROUP) shortName(t.group) else t.label
 
 /** Cycle offset so that an event of period [every] starts on [date]. */
 fun startFromDate(v: View, date: Int, every: Int): Int = mod(date - v.anchorN, max(1, every))
 
-/** The current run of an event if it is on, else the next one. */
+/** The current run of an event if it is on, else the next one. Callers check [CycleEvent.hasStart] first. */
 fun currentOrNext(v: View, ev: CycleEvent, n: Int): Hit {
+    require(ev.hasStart) { "${ev.id} has no start date" }
     cycleHit(v, ev, n)?.let { return it }
     val every = max(1, ev.every)
     val s = n + (every - mod(n - v.anchorN - ev.start, every))
@@ -192,7 +197,7 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
                 val h = cycleHit(v, ev, n) ?: continue
                 if (h.start != n) continue
                 val m = parseTime(ev.startTime) ?: continue
-                out += occ("c:${ev.id}", ev.emoji, shortName(ev.name), n, m, highlight = ev.highlight)
+                out += occ("c:${ev.id}", evEmoji(ev), shortName(ev.name), n, m, highlight = ev.highlight)
             }
             for (se in soloEvents(state)) {
                 if (se.key in ch.off) continue
@@ -217,8 +222,26 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
             }
         }
     }
-    return out.sortedWith(compareBy<Occurrence>({ it.day }, { it.minute ?: -1 }, { it.title }, { it.charName }))
+    out += noteOccurrences(state, fromDay, toDay)
+    return sortOccurrences(out)
 }
+
+fun sortOccurrences(list: List<Occurrence>): List<Occurrence> =
+    list.sortedWith(compareBy<Occurrence>({ it.day }, { it.minute ?: -1 }, { it.title }, { it.charName }))
+
+/** One-off reminders ([DayNote]) as rows: shown even with no character, or with a character that is off. */
+fun noteOccurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrence> {
+    val byId = state.characters.associateBy { it.id }
+    return state.notes.filter { it.day in fromDay..toDay }.map { nt ->
+        val ch = nt.charId?.let { byId[it] }
+        val al = ch?.let { state.alliances[it.alliance] }
+        Occurrence(ch?.id ?: "", ch?.let { charLabel(state, it) } ?: "", "n:${nt.id}", NOTE_EMOJI, nt.text, nt.day, nt.minute,
+            alliance = ch?.alliance ?: "", who = ch?.name ?: "", where = ch?.let { allianceLabel(it.alliance, al?.kingdom) } ?: "",
+            noteId = nt.id, noteLeads = nt.leads)
+    }
+}
+
+const val NOTE_EMOJI = "📌"
 
 /** Something to notify about. Characters in the same alliance or kingdom share one reminder for the same thing. */
 sealed class Due {
@@ -241,7 +264,7 @@ fun leadsFor(s: Settings, key: String): List<Int> = s.leads[key] ?: s.defaultLea
 /** All notifications whose time falls in (afterMs, uptoMs]. */
 fun dueBetween(state: CompanionState, afterMs: Long, uptoMs: Long): List<Due> {
     val s = state.settings
-    val maxLead = (s.defaultLeads + s.leads.values.flatten()).maxOrNull() ?: 0
+    val maxLead = (s.defaultLeads + s.leads.values.flatten() + state.notes.flatMap { it.leads }).maxOrNull() ?: 0
     val fromDay = dayOf(afterMs) - 1
     val toDay = dayOf(uptoMs) + 1 + (maxLead + 1439) / 1440
     val out = ArrayList<Due>()
@@ -249,12 +272,12 @@ fun dueBetween(state: CompanionState, afterMs: Long, uptoMs: Long): List<Due> {
     val merged = LinkedHashMap<String, Due.Reminder>()
     for (o in occurrences(state, fromDay, toDay)) {
         if (o.kind != Kind.TIMED) continue
-        for (lead in leadsFor(s, o.key)) {
+        for (lead in o.noteLeads ?: leadsFor(s, o.key)) {
             val fire = o.atMs - lead * MIN_MS
             if (fire <= afterMs || fire > uptoMs) continue
             val id = "r|${o.key}|${o.atMs}|$lead"
             val prev = merged[id]
-            merged[id] = if (prev == null) Due.Reminder(id, fire, lead, o, listOf(o.charName))
+            merged[id] = if (prev == null) Due.Reminder(id, fire, lead, o, listOfNotNull(o.charName.ifBlank { null }))
             else prev.copy(charNames = (prev.charNames + o.charName).distinct())
         }
     }
@@ -342,7 +365,7 @@ fun dayEvents(v: View, n: Int): List<DayEvent> {
         if (!ev.on) continue
         val h = cycleHit(v, ev, n) ?: continue
         if (ev.days.isNotEmpty() && h.dayIdx !in ev.days) continue
-        list += DayEvent("c:${ev.id}", ev.emoji, ev.name, h.dayIdx, h.end - h.start + 1, ev.showDay, ev.maxDay,
+        list += DayEvent("c:${ev.id}", evEmoji(ev), ev.name, h.dayIdx, h.end - h.start + 1, ev.showDay, ev.maxDay,
             ev.lastDay && h.end == n && h.end > h.start, ev.endTime, ev.highlight)
     }
     for (sp in v.special) {

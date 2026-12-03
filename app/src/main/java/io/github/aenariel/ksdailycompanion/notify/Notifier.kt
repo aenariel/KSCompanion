@@ -75,7 +75,7 @@ object Notifier {
         if (o.atMs < now - 5 * MIN_MS) { Log.i("Skip reminder for ${o.title}: already started"); return }
         val left = ((o.atMs - now + 30_000) / MIN_MS).toInt()
         val title = withEmoji(o.emoji, o.title) + " " + fmtIn(left)
-        val text = d.charNames.joinToString(", ") + " · " + fmtBoth(o.atMs, zone)
+        val text = (if (d.charNames.isEmpty()) "" else d.charNames.joinToString(", ") + " · ") + fmtBoth(o.atMs, zone)
         Log.i("Notify reminder: $title — $text (lead ${fmtLead(d.lead)})")
         show(ctx, d.id.hashCode(), builder(ctx, CH_REMINDERS).setContentTitle(title).setContentText(text)
             .setWhen(o.atMs).setShowWhen(true).setCategory(NotificationCompat.CATEGORY_REMINDER).also { if (color != 0) it.setColor(color) })

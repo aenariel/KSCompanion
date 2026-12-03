@@ -20,16 +20,19 @@ private fun arr(list: List<Any?>): JSONArray = JSONArray().also { a -> list.forE
 object Codec {
     fun cycle(o: JSONObject) = CycleEvent(
         id = o.str("id"), emoji = o.str("emoji"), name = o.str("name"),
-        start = o.optInt("start"), len = o.optInt("len", 1), every = o.optInt("every", 28),
+        // no start (null or missing in events.json templates): a kingdom event whose date is not set yet
+        start = if (o.has("start") && !o.isNull("start")) o.optInt("start") else NO_START, len = o.optInt("len", 1), every = o.optInt("every", 28),
         on = o.optBoolean("on", true), showDay = o.optBoolean("showDay"), maxDay = o.optInt("maxDay"),
         endTime = o.str("endTime"), startTime = o.str("startTime"),
         days = intList(o.optJSONArray("days")) ?: emptyList(), lastDay = o.optBoolean("lastDay", true), highlight = o.optBoolean("highlight"),
+        gen4Name = o.str("gen4Name"), gen4Emoji = o.str("gen4Emoji"),
     )
 
     fun cycle(e: CycleEvent): JSONObject = JSONObject()
-        .put("id", e.id).put("emoji", e.emoji).put("name", e.name).put("start", e.start).put("len", e.len).put("every", e.every)
+        .put("id", e.id).put("emoji", e.emoji).put("name", e.name).put("start", if (e.hasStart) e.start else JSONObject.NULL).put("len", e.len).put("every", e.every)
         .put("on", e.on).put("showDay", e.showDay).put("maxDay", e.maxDay).put("endTime", e.endTime).put("startTime", e.startTime)
         .put("days", arr(e.days)).put("lastDay", e.lastDay).put("highlight", e.highlight)
+        .also { if (e.gen4Name.isNotBlank()) it.put("gen4Name", e.gen4Name); if (e.gen4Emoji.isNotBlank()) it.put("gen4Emoji", e.gen4Emoji) }
 
     fun special(o: JSONObject) = SpecialEvent(o.str("id"), o.str("emoji"), o.str("name"), o.str("from"), o.str("to"), o.optBoolean("on", true), o.optBoolean("showDay"))
     fun special(s: SpecialEvent): JSONObject = JSONObject()
@@ -61,11 +64,13 @@ object Codec {
         legions = o.optJSONArray("legions")?.mapObj { l ->
             LegionDef(l.str("group"), l.str("ev"), l.optInt("regFrom", 3), l.optInt("regTo", 4), l.optInt("battleDay", 7))
         }?.filter { it.group.isNotBlank() && it.ev.isNotBlank() },
+        kingdomEvents = o.optJSONArray("kingdomEvents")?.mapObj(::cycle)?.filter { it.id.isNotBlank() && it.name.isNotBlank() },
     )
 
     fun shared(s: Shared): JSONObject = JSONObject().put("anchor", s.anchor).put("cycle", arr(s.cycle.map(::cycle))).put("special", arr(s.special.map(::special))).also { o ->
         s.trials?.let { o.put("trials", arr(it.map(::trial))) }
         s.slots?.let { o.put("slots", JSONObject().put("eternity", arr(it.eternity)).put("battles", arr(it.battles))) }
+        s.kingdomEvents?.let { o.put("kingdomEvents", arr(it.map(::cycle))) }
         s.legions?.let { o.put("legions", arr(it.map { l -> JSONObject().put("group", l.group).put("ev", l.ev).put("regFrom", l.regFrom).put("regTo", l.regTo).put("battleDay", l.battleDay) })) }
     }
 
@@ -152,8 +157,14 @@ object Codec {
             settings = settings(o.optJSONObject("settings")),
             battles = battlesFrom(o.optJSONObject("battles")),
             trials = o.optJSONArray("trials")?.let { trials(it) } ?: DEFAULT_TRIALS,
+            notes = o.optJSONArray("notes").mapObj(::note).filter { it.text.isNotBlank() },
         )
     }
+
+    fun note(o: JSONObject) = DayNote(o.str("id", newId()), o.optInt("day"), o.optInt("minute"), o.str("text"),
+        o.str("charId").ifBlank { null }, intList(o.optJSONArray("leads")) ?: listOf(15))
+    fun note(n: DayNote): JSONObject = JSONObject().put("id", n.id).put("day", n.day).put("minute", n.minute).put("text", n.text)
+        .put("leads", arr(n.leads)).also { if (n.charId != null) it.put("charId", n.charId) }
 
     fun state(s: CompanionState): JSONObject = JSONObject()
         .put("schema", s.schema).put("sharedVersion", s.sharedVersion).put("shared", shared(s.shared))
@@ -164,6 +175,7 @@ object Codec {
         .put("choiceGroups", arr(s.choiceGroups.map(::choice)))
         .put("settings", settings(s.settings))
         .put("trials", arr(s.trials.map(::trial)))
+        .put("notes", arr(s.notes.map(::note)))
         .put("battles", JSONObject().also { o -> s.battles.forEach { (al, days) -> o.put(al, JSONObject().also { d -> days.forEach { (k, v) -> d.put(k, arr(v)) } }) } })
 
     /** events.json of KSDailyAgenda: {version, shared:{anchor, cycle, special}}. */
