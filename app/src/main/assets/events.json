@@ -1,7 +1,7 @@
 {
- "version": 5,
- "updated": "2026-12-03",
- "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
+ "version": 9,
+ "updated": "2026-12-22",
+ "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion, main = the week's main event. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
  "shared": {
   "anchor": "2026-11-09",
   "cycle": [
@@ -19,14 +19,15 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": true
    },
    {
     "id": "merchant",
     "emoji": "📦",
     "name": "Merchant Empire",
     "start": 0,
-    "len": 7,
+    "len": 6,
     "every": 28,
     "on": true,
     "showDay": false,
@@ -35,7 +36,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "swordland",
@@ -51,7 +53,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "championship",
@@ -67,7 +70,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "armament1",
@@ -83,7 +87,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "sanctuary",
@@ -99,7 +104,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "officer1",
@@ -115,7 +121,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "armament2",
@@ -131,7 +138,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "officer2",
@@ -147,7 +155,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "hallheroes",
@@ -163,7 +172,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "sg",
@@ -179,7 +189,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": true
    },
    {
     "id": "glaives",
@@ -195,7 +206,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "vikings",
@@ -214,7 +226,8 @@
      3
     ],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "eternity",
@@ -230,7 +243,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "roulette",
@@ -246,7 +260,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "beasts",
@@ -262,7 +277,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "brew",
@@ -278,7 +294,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "allout",
@@ -294,7 +311,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "castle",
@@ -310,7 +328,8 @@
     "startTime": "12 UTC",
     "days": [],
     "lastDay": true,
-    "highlight": true
+    "highlight": true,
+    "main": false
    },
    {
     "id": "mobilization",
@@ -326,7 +345,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": true
    },
    {
     "id": "triclash",
@@ -342,7 +362,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "kvkmatch",
@@ -358,7 +379,8 @@
     "startTime": "",
     "days": [],
     "lastDay": false,
-    "highlight": true
+    "highlight": true,
+    "main": false
    },
    {
     "id": "kvkprep",
@@ -374,7 +396,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": true
+    "highlight": true,
+    "main": true
    },
    {
     "id": "kvkbattle",
@@ -390,7 +413,8 @@
     "startTime": "12 UTC",
     "days": [],
     "lastDay": true,
-    "highlight": true
+    "highlight": true,
+    "main": false
    },
    {
     "id": "blizzard",
@@ -406,15 +430,16 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    },
    {
     "id": "finders",
     "emoji": "🐶",
     "name": "Finder's Fortune",
-    "start": 13,
+    "start": 27,
     "len": 3,
-    "every": 14,
+    "every": 28,
     "on": true,
     "showDay": false,
     "maxDay": 0,
@@ -422,7 +447,8 @@
     "startTime": "",
     "days": [],
     "lastDay": true,
-    "highlight": false
+    "highlight": false,
+    "main": false
    }
   ],
   "special": [
@@ -589,6 +615,20 @@
     "emoji": "👑",
     "name": "Call of the Sovereign",
     "len": 3,
+    "every": 28,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "kect3n",
+    "emoji": "🎫",
+    "name": "Champagne Fair",
+    "len": 2,
     "every": 28,
     "showDay": false,
     "maxDay": 0,

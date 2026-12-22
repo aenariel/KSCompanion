@@ -179,7 +179,7 @@ object Notifier {
         val lines = ArrayList<String>()
         val kingdoms = s.characters.filter { it.on }.mapNotNull { s.alliances[it.alliance]?.kingdom }.distinct()
         fun label(e: DayEvent) = dayEventLabel(e) + if (e.endsToday) " — " + eventStatus(e).lowercase() else ""
-        for (e in globalEvents(s, d.day)) lines += label(e)
+        for (e in globalEvents(s, d.day).sortedByDescending { it.main }) lines += (if (e.main) "Main event: " else "") + label(e)
         for (k in kingdoms) {
             val ev = kingdomEvents(s, k, d.day)
             if (ev.isEmpty()) continue

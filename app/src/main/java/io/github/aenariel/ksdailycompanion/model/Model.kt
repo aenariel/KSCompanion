@@ -22,6 +22,8 @@ data class CycleEvent(
     val lastDay: Boolean = true,
     /** Stands out in the agenda (KvK, Castle Battle): a star before the icon and a coloured row. */
     val highlight: Boolean = false,
+    /** The week's main event (Alliance Brawl, Strongest Governor, Alliance Mobilization, KvK): on top of each day. */
+    val main: Boolean = false,
     /** Kingdom event templates only: name and icon in Gen 4+ kingdoms (Desert Trial -> Champion's Way). */
     val gen4Name: String = "",
     val gen4Emoji: String = "",
@@ -198,7 +200,7 @@ val DEFAULT_TRIALS = listOf(
     Trial("🗼", "Radiant Spire", "50/15/35", listOf(6)),
 )
 
-const val SCHEMA = 2
+const val SCHEMA = 3
 const val NONE = "none"
 const val DEFAULT_EVENTS_URL = "https://aenariel.github.io/KSDailyAgenda/events.json"
 
@@ -315,6 +317,13 @@ fun withAppDefaults(shared: Shared): Shared =
 fun withSchema2(s: CompanionState): CompanionState =
     if (s.schema >= 2) s else s.copy(schema = 2, shared = withAppDefaults(s.shared))
 
+/** The published main events, for states saved before [CycleEvent.main] existed. */
+val MAIN_IDS = setOf("brawl", "sg", "mobilization", "kvkprep")
+
+/** Schema 2 → 3: marks the main events once; from then on the published file decides. */
+fun withSchema3(s: CompanionState): CompanionState =
+    if (s.schema >= 3) s else s.copy(schema = 3, shared = s.shared.copy(cycle = s.shared.cycle.map { it.copy(main = it.main || it.id in MAIN_IDS) }))
+
 /** Applies the game settings of the published file: Mystic Trials, legion registration days and battle days. */
 fun applySharedConfig(s: CompanionState): CompanionState {
     var st = s
@@ -341,9 +350,9 @@ private fun forVariant(t: CycleEvent, old: Boolean): CycleEvent =
 /**
  * Gives every kingdom the published kingdom events, like the agenda: an event it has (same id, or same name) takes the
  * new format (length, period, options) and keeps its dates, on/off, name and icon; one it lacks is added without a
- * date ([NO_START]). Gen 4+ kingdoms get the Gen 4+ name while the event still has the published one. Own events stay.
+ * date ([NO_START]). A new period keeps the current (or next) run on day [today] and repeats from there. Gen 4+ kingdoms get the Gen 4+ name while the event still has the published one. Own events stay.
  */
-fun applyKingdomEvents(s: CompanionState, templates: List<CycleEvent>?): CompanionState {
+fun applyKingdomEvents(s: CompanionState, templates: List<CycleEvent>?, today: Int = dayOf(System.currentTimeMillis())): CompanionState {
     if (templates.isNullOrEmpty()) return s
     val kingdoms = LinkedHashMap<String, Kingdom>()
     for ((name, k) in s.kingdoms) {
@@ -365,7 +374,7 @@ fun applyKingdomEvents(s: CompanionState, templates: List<CycleEvent>?): Compani
                 endTime = f.endTime, days = f.days, lastDay = f.lastDay, highlight = f.highlight,
                 name = if (renamed) f.name else e.name,
                 emoji = if (renamed && (e.emoji.isBlank() || e.emoji == other.emoji)) f.emoji else e.emoji,
-                start = if (e.hasStart) mod(e.start, maxOf(1, f.every)) else NO_START,
+                start = startWithPeriod(s.shared.anchor, e, f.every, today),
             )
         }
         kingdoms[name] = k.copy(cycle = cycle)
@@ -398,16 +407,16 @@ fun withoutOldNotes(s: CompanionState, today: Int): CompanionState =
  * Resets event formats to the published ones: global events become [shared] exactly; each kingdom's default
  * events get the default name, length, period and switches back, keeping their dates. Custom events stay.
  */
-fun resetFormats(s: CompanionState, shared: Shared, version: Int): CompanionState {
+fun resetFormats(s: CompanionState, shared: Shared, version: Int, today: Int = dayOf(System.currentTimeMillis())): CompanionState {
     val kingdoms = LinkedHashMap<String, Kingdom>()
     for ((name, k) in s.kingdoms) {
         val defs = withVariant(defaultKingdom(k.variant), k.variant == "old").cycle
         val ids = defs.map { it.id }.toSet()
         val mine = k.cycle.associateBy { it.id }
-        val cycle = defs.map { d -> mine[d.id]?.let { d.copy(start = if (it.hasStart) mod(it.start, maxOf(1, d.every)) else NO_START) } ?: d } + k.cycle.filter { it.id !in ids }
+        val cycle = defs.map { d -> mine[d.id]?.let { d.copy(start = startWithPeriod(s.shared.anchor, it, d.every, today)) } ?: d } + k.cycle.filter { it.id !in ids }
         kingdoms[name] = k.copy(cycle = cycle)
     }
-    return applyKingdomEvents(applySharedConfig(s.copy(shared = withAppDefaults(shared), sharedVersion = version, kingdoms = kingdoms)), shared.kingdomEvents)
+    return applyKingdomEvents(applySharedConfig(s.copy(shared = withAppDefaults(shared), sharedVersion = version, kingdoms = kingdoms)), shared.kingdomEvents, today)
 }
 
 /** First run: no kingdom, alliance or character; the user creates them. */

@@ -90,11 +90,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
             item(key = "day$n") {
                 SectionCard((if (n == today) "Today · " else if (n == today + 1) "Tomorrow · " else "") + dayLabel(n),
                     trailing = { AddNoteButton { noteFor = n to null } }) {
-                    val global = globalEvents(s, n)
-                    if (global.isNotEmpty()) {
-                        GroupLabel("🌍 Global")
-                        for (e in global) EventRow(e)
-                    }
+                    GlobalRows(globalEvents(s, n))
                     for (k in kingdoms) {
                         val ev = kingdomEvents(s, k, n)
                         if (ev.isEmpty()) continue
@@ -126,6 +122,20 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     battleFor?.let { (al, day) -> BattleDialog(model, al, day) { battleFor = null } }
     soloFor?.let { o -> SoloDialog(model, o) { soloFor = null } }
     noteFor?.let { (day, note) -> NoteDialog(model, day, note) { noteFor = null } }
+}
+
+/** Events of every kingdom: the week's main event on top, the others under "Global". */
+@Composable
+internal fun GlobalRows(events: List<DayEvent>) {
+    val (main, other) = events.partition { it.main }
+    if (main.isNotEmpty()) {
+        GroupLabel("🏅 Main event")
+        for (e in main) EventRow(e)
+    }
+    if (other.isNotEmpty()) {
+        GroupLabel("🌍 Global")
+        for (e in other) EventRow(e)
+    }
 }
 
 /** Small round "+" in a day card's title: adds a one-off reminder on that day. */

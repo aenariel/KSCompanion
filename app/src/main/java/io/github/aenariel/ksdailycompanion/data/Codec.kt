@@ -25,13 +25,14 @@ object Codec {
         on = o.optBoolean("on", true), showDay = o.optBoolean("showDay"), maxDay = o.optInt("maxDay"),
         endTime = o.str("endTime"), startTime = o.str("startTime"),
         days = intList(o.optJSONArray("days")) ?: emptyList(), lastDay = o.optBoolean("lastDay", true), highlight = o.optBoolean("highlight"),
+        main = o.optBoolean("main"),
         gen4Name = o.str("gen4Name"), gen4Emoji = o.str("gen4Emoji"),
     )
 
     fun cycle(e: CycleEvent): JSONObject = JSONObject()
         .put("id", e.id).put("emoji", e.emoji).put("name", e.name).put("start", if (e.hasStart) e.start else JSONObject.NULL).put("len", e.len).put("every", e.every)
         .put("on", e.on).put("showDay", e.showDay).put("maxDay", e.maxDay).put("endTime", e.endTime).put("startTime", e.startTime)
-        .put("days", arr(e.days)).put("lastDay", e.lastDay).put("highlight", e.highlight)
+        .put("days", arr(e.days)).put("lastDay", e.lastDay).put("highlight", e.highlight).put("main", e.main)
         .also { if (e.gen4Name.isNotBlank()) it.put("gen4Name", e.gen4Name); if (e.gen4Emoji.isNotBlank()) it.put("gen4Emoji", e.gen4Emoji) }
 
     fun special(o: JSONObject) = SpecialEvent(o.str("id"), o.str("emoji"), o.str("name"), o.str("from"), o.str("to"), o.optBoolean("on", true), o.optBoolean("showDay"))

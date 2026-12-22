@@ -219,11 +219,11 @@ class EngineTest {
         val st = base.copy(kingdoms = mapOf("K1130" to defaultKingdom("old")), alliances = mapOf("Ffs" to defaultAlliance("K1130")))
         val r = withKingdomNames(st)
         assertEquals(setOf("1130"), r.kingdoms.keys); assertEquals("1130", r.alliances["Ffs"]!!.kingdom)
-        // Reset formats: a shortened Fishing (2 days every 14) goes back to 3 every 28, keeping its start date
+        // Reset formats: a shortened Fishing (2 days every 14) goes back to 3 every 28, keeping the run of that day
         val k = r.kingdoms["1130"]!!
         val edited = r.copy(kingdoms = mapOf("1130" to k.copy(cycle = k.cycle.map { if (it.id == "fishing") it.copy(len = 2, every = 14, start = 9, name = "Fish") else it } +
             CycleEvent("mine", "", "My event", 3, 1, 7))))
-        val reset = resetFormats(edited, shared, 2).kingdoms["1130"]!!
+        val reset = resetFormats(edited, shared, 2, d("2026-11-18")).kingdoms["1130"]!!
         val fishing = reset.cycle.first { it.id == "fishing" }
         assertEquals(listOf(3, 28, 9), listOf(fishing.len, fishing.every, fishing.start))
         assertEquals("Fishing Tournament", fishing.name)
@@ -335,6 +335,26 @@ class EngineTest {
         // Gen 4+ keeps its own name
         assertEquals("Champion's Way", b["desert"]!!.name); assertEquals("Desert Trial", a["desert"]!!.name)
         assertEquals(st, applyKingdomEvents(st, listOf(desert, divination, sovereign)))   // stable
+    }
+
+    @Test fun newPeriodKeepsTheRun() {
+        val today = d("2026-12-22")
+        val sov = CycleEvent("sovereign", "👑", "Call of the Sovereign", mod(today - d(base.shared.anchor), 28), 3, 28)
+        val st = base.copy(kingdoms = mapOf("2116" to Kingdom("young", listOf(sov), emptyList())))
+        val e = applyKingdomEvents(st, listOf(sov.copy(start = NO_START, every = 21)), today).kingdoms["2116"]!!.cycle.single()
+        val v = View(base.shared.anchor, listOf(e), emptyList())
+        assertEquals(21, e.every)
+        assertEquals(today, currentOrNext(v, e, today).start)
+        assertEquals(d("2027-01-12"), currentOrNext(v, e, today + 3).start)
+    }
+
+    @Test fun mainEvents() {
+        val mob = CycleEvent("mobilization", "🏆", "Alliance Mobilization", 14, 6, 28)
+        val old = base.copy(schema = 2, shared = Shared("2026-11-09", listOf(mob, CycleEvent("armament1", "", "Armament Competition", 0, 2, 14)), emptyList()))
+        val st = withSchema3(old)
+        assertEquals(listOf("c:mobilization"), globalEvents(st, d("2026-12-22")).filter { it.main }.map { it.key })
+        val off = st.copy(shared = st.shared.copy(cycle = st.shared.cycle.map { it.copy(main = false) }))
+        assertEquals(off, withSchema3(off))   // only once: the published file decides afterwards
     }
 
     @Test fun releaseVersions() {

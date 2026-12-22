@@ -2,6 +2,11 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-22 — main event on top of each day, periods keep the run
+- `CycleEvent.main` (SCHEMA 3 marks the four published ones once); `GlobalRows` shows "Main event" above "Global"; also first in the daily summary.
+- `startWithPeriod`: a new published period (or a format reset) keeps the current or next run instead of start mod period.
+- events.json v9 bundled. Model tests 22/22.
+
 ## 2026-12-03 — app update check
 - `data/Updates.kt`: GitHub `releases/latest` (pre-releases excluded), at most once a day (app open and alarms),
   only while the switch is on (default on). Own preferences ("updates"), not in backups.

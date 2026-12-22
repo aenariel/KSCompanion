@@ -34,6 +34,7 @@ object Store {
             s = withShared(s, bundled, bundledVer)
         }
         withSchema2(s).let { if (it != s) { Log.i("Schema 2: Viking Vengeance switched off in the agenda (its alliance times still show)"); s = it } }
+        withSchema3(s).let { if (it != s) { Log.i("Schema 3: marked the main events: ${it.shared.cycle.filter { e -> e.main }.joinToString { e -> e.id }}"); s = it } }
         withGroupLeads(s).let { if (it != s) { Log.i("Moved per-item reminder times to their groups"); s = it } }
         withKingdomNames(s).let { if (it != s) { Log.i("Renamed kingdoms to plain numbers: ${it.kingdoms.keys}"); s = it } }
         withVikings(s).let { if (it != s) { Log.i("Added Viking Vengeance times (not set) to the alliances"); s = it } }

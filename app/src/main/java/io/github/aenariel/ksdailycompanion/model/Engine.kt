@@ -154,6 +154,14 @@ fun currentOrNext(v: View, ev: CycleEvent, n: Int): Hit {
     return Hit(s, s + max(1, ev.len) - 1, 0)
 }
 
+/** The start of [ev] when its period becomes [every]: the current (or next) run on day [n] stays where it is. */
+fun startWithPeriod(anchor: String, ev: CycleEvent, every: Int, n: Int): Int {
+    if (!ev.hasStart) return NO_START
+    if (ev.every == every) return mod(ev.start, max(1, every))
+    val v = View(anchor, emptyList(), emptyList())
+    return startFromDate(v, currentOrNext(v, ev, n).start, every)
+}
+
 /** Everything with a date for the characters that are on, days [fromDay, toDay], sorted by time. */
 fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrence> {
     val out = ArrayList<Occurrence>()
@@ -357,6 +365,8 @@ data class DayEvent(
     val endsToday: Boolean = false,
     val endTime: String = "",
     val highlight: Boolean = false,
+    /** The week's main event. */
+    val main: Boolean = false,
 ) {
     val oneDay: Boolean get() = len == 1
 }
@@ -369,7 +379,7 @@ fun dayEvents(v: View, n: Int): List<DayEvent> {
         val h = cycleHit(v, ev, n) ?: continue
         if (ev.days.isNotEmpty() && h.dayIdx !in ev.days) continue
         list += DayEvent("c:${ev.id}", evEmoji(ev), ev.name, h.dayIdx, h.end - h.start + 1, ev.showDay, ev.maxDay,
-            ev.lastDay && h.end == n && h.end > h.start, ev.endTime, ev.highlight)
+            ev.lastDay && h.end == n && h.end > h.start, ev.endTime, ev.highlight, ev.main)
     }
     for (sp in v.special) {
         if (!sp.on) continue

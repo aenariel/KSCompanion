@@ -52,7 +52,7 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
         "2026-11-09",
         listOf(
             CycleEvent("armament2", "🛡️", "Armament Competition", 4, 2, 14),
-            CycleEvent("mobilization", "🏆", "Alliance Mobilization", 14, 7, 28),
+            CycleEvent("mobilization", "🏆", "Alliance Mobilization", 14, 7, 28, main = true),
             CycleEvent("triclash", "🏤", "Tri-Alliance Clash", 14, 6, 28),
             CycleEvent("kvkmatch", "🌟 🏰", "KvK: Matchmaking Phase", 19, 2, 28, lastDay = false, highlight = true),
         ),
@@ -93,8 +93,7 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
 
     @Composable
     private fun Events(n: Int) {
-        GroupLabel("🌍 Global")
-        for (e in globalEvents(state, n)) EventRow(e)
+        GlobalRows(globalEvents(state, n))
         for (k in listOf("1130", "2116")) {
             val ev = kingdomEvents(state, k, n)
             if (ev.isEmpty()) continue
