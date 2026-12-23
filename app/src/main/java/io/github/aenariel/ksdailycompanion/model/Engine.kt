@@ -84,12 +84,15 @@ fun ruleHits(v: View, rule: Rule, n: Int): Boolean = when (rule.type) {
 
 // ---------------------------------------------------------------- planning
 
-enum class Kind { TIMED, CHOICE_PENDING, CHOICE_NONE, BATTLE_TBD }
+enum class Kind { TIMED, CHOICE_PENDING, CHOICE_NONE, BATTLE_TBD, DEADLINE }
 
 data class ChoiceInfo(val group: ChoiceGroup, val occKey: String, val options: List<TimedItem>, val selected: String?, val explicit: Boolean)
 
 /** Eternity's Reach and the like: a time slot picked per character and occurrence (hour as text, or NONE). */
 data class SoloInfo(val event: SoloEvent, val occKey: String, val selected: String?, val explicit: Boolean)
+
+/** A vote or registration to close: [done] when the character ticked it, or ([viaPick]) already chose a legion that week. */
+data class DeadlineInfo(val occKey: String, val done: Boolean, val viaPick: Boolean)
 
 data class Occurrence(
     val charId: String,
@@ -116,7 +119,10 @@ data class Occurrence(
     /** A one-off reminder ([DayNote]): its id, and its own lead times. */
     val noteId: String? = null,
     val noteLeads: List<Int>? = null,
+    val deadline: DeadlineInfo? = null,
 ) {
+    /** The UTC hour; the end of the day reads "24:00 UTC", so it isn't taken for the day's first minute. */
+    val utcText: String get() = if (minute == 1440) timeString(1440) else fmtUtc(atMs)
     val atMs: Long get() = day * DAY_MS + (minute ?: 0) * MIN_MS
 }
 
@@ -132,15 +138,14 @@ fun allianceLabel(tag: String, kingdom: String?): String = if (kingdom.isNullOrB
 fun charLabel(state: CompanionState, ch: Character): String =
     "${ch.name} (${allianceLabel(ch.alliance, state.alliances[ch.alliance]?.kingdom)})"
 
-/** Short names, as in the agenda's message: "Swordland Showdown" -> "Swordland". */
-val SHORT_NAMES = mapOf("Swordland Showdown" to "Swordland", "Tri-Alliance Clash" to "Tri-Alliance", "Viking Vengeance" to "Vikings")
-fun shortName(name: String): String = SHORT_NAMES[name] ?: name
+/** The published short name of the event called [name]: "Swordland Showdown" -> "Swordland". */
+fun shortName(s: CompanionState, name: String): String = s.shared.cycle.firstOrNull { it.name == name }?.shortOrName ?: name
 
 /** Title of an alliance time: "Trap 1", "Swordland (Legion 1)", "Vikings" (the day only shows in the alliance settings). */
 /** A time on a single date (rule "date") whose day is before [today]: it won't happen again. */
 fun isPastOneOff(t: TimedItem, today: Int): Boolean = t.rule.type == "date" && (dnum(t.rule.date) ?: Int.MAX_VALUE) < today
 
-fun itemTitle(t: TimedItem): String = if (t.group == VIKING_GROUP) shortName(t.group) else t.label
+fun itemTitle(s: CompanionState, t: TimedItem): String = if (t.group == VIKING_GROUP) shortName(s, t.group) else t.label
 
 /** Cycle offset so that an event of period [every] starts on [date]. */
 fun startFromDate(v: View, date: Int, every: Int): Int = mod(date - v.anchorN, max(1, every))
@@ -180,7 +185,7 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
                 if (!it.on || it.group in choiceNames || "t:${it.id}" in ch.off) continue
                 if (!ruleHits(v, it.rule, n)) continue
                 val m = parseTime(it.time) ?: continue
-                out += occ(if (it.group.isNotBlank()) groupKey(it.group) else "t:${it.id}", it.emoji, itemTitle(it), n, m)
+                out += occ(if (it.group.isNotBlank()) groupKey(it.group) else "t:${it.id}", it.emoji, itemTitle(state, it), n, m)
             }
             for (cg in state.choiceGroups) {
                 if ("g:${cg.group}" in ch.off) continue
@@ -194,12 +199,12 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
                 val info = ChoiceInfo(cg, key, items, sel, explicit != null)
                 val emoji = items.first().emoji
                 when {
-                    sel == null -> out += occ("g:${cg.group}", emoji, shortName(cg.group), n, null, Kind.CHOICE_PENDING, info)
-                    sel == NONE -> out += occ("g:${cg.group}", emoji, shortName(cg.group), n, null, Kind.CHOICE_NONE, info)
+                    sel == null -> out += occ("g:${cg.group}", emoji, shortName(state, cg.group), n, null, Kind.CHOICE_PENDING, info)
+                    sel == NONE -> out += occ("g:${cg.group}", emoji, shortName(state, cg.group), n, null, Kind.CHOICE_NONE, info)
                     else -> {
                         val it = hits.firstOrNull { x -> x.id == sel } ?: continue
                         val m = parseTime(it.time) ?: continue
-                        out += occ("g:${cg.group}", it.emoji, itemTitle(it), n, m, Kind.TIMED, info)
+                        out += occ("g:${cg.group}", it.emoji, itemTitle(state, it), n, m, Kind.TIMED, info)
                     }
                 }
             }
@@ -208,7 +213,19 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
                 val h = cycleHit(v, ev, n) ?: continue
                 if (h.start != n) continue
                 val m = parseTime(ev.startTime) ?: continue
-                out += occ("c:${ev.id}", evEmoji(ev), shortName(ev.name), n, m, highlight = ev.highlight)
+                out += occ("c:${ev.id}", evEmoji(ev), ev.shortOrName, n, m, highlight = ev.highlight)
+            }
+            for (dl in state.shared.deadlines.orEmpty()) {
+                val ev = v.event(dl.ev) ?: continue
+                val h = cycleHit(v, ev, n) ?: continue
+                val m = parseTime(dl.time) ?: continue
+                if (h.dayIdx != dl.day || !hasDeadline(state, ch, dl)) continue
+                val picks = state.picks[ch.id].orEmpty()
+                val group = state.choiceGroups.firstOrNull { it.ev == dl.ev }?.group
+                val picked = group != null && occKey(group, h.start) in picks
+                val key = occKey(dl.id, h.start)
+                out += occ(dl.key, ev.emoji, deadlineTitle(ev, dl), n, m, Kind.DEADLINE)
+                    .copy(deadline = DeadlineInfo(key, picked || picks[key] == DONE, picked))
             }
             for (se in soloEvents(state)) {
                 if (se.key in ch.off) continue
@@ -237,6 +254,21 @@ fun occurrences(state: CompanionState, fromDay: Int, toDay: Int): List<Occurrenc
     return sortOccurrences(out)
 }
 
+fun deadlineTitle(ev: CycleEvent, dl: Deadline): String = "${ev.shortOrName}: ${dl.label}"
+
+/** False when the character has it off, or doesn't play that event (group off, or usually "not playing"). */
+fun hasDeadline(state: CompanionState, ch: Character, dl: Deadline): Boolean {
+    if (dl.key in ch.off) return false
+    val group = state.choiceGroups.firstOrNull { it.ev == dl.ev }?.group ?: return true
+    return "g:$group" !in ch.off && ch.usual[group] != NONE
+}
+
+/** Ticks (or unticks) a deadline for a character. */
+fun withDeadline(s: CompanionState, charId: String, occKey: String, done: Boolean): CompanionState {
+    val mine = s.picks[charId].orEmpty()
+    return s.copy(picks = s.picks + (charId to if (done) mine + (occKey to DONE) else mine - occKey))
+}
+
 fun sortOccurrences(list: List<Occurrence>): List<Occurrence> =
     list.sortedWith(compareBy<Occurrence>({ it.day }, { it.minute ?: -1 }, { it.title }, { it.charName }))
 
@@ -259,7 +291,8 @@ sealed class Due {
     abstract val id: String
     abstract val fireAt: Long
 
-    data class Reminder(override val id: String, override val fireAt: Long, val lead: Int, val occ: Occurrence, val charNames: List<String>) : Due()
+    data class Reminder(override val id: String, override val fireAt: Long, val lead: Int, val occ: Occurrence, val charNames: List<String>,
+                        val charIds: List<String> = emptyList()) : Due()
     data class Prompt(override val id: String, override val fireAt: Long, val charId: String, val charName: String,
                       val group: ChoiceGroup, val occKey: String, val options: List<TimedItem>, val usual: String?) : Due()
     data class Digest(override val id: String, override val fireAt: Long, val day: Int) : Due()
@@ -270,7 +303,10 @@ sealed class Due {
                           val event: SoloEvent, val occKey: String, val day: Int, val usual: String?) : Due()
 }
 
-fun leadsFor(s: Settings, key: String): List<Int> = s.leads[key] ?: s.defaultLeads
+/** Votes and registrations: 2 h before unless set otherwise. */
+val DEADLINE_LEADS = listOf(120)
+fun defaultLeadsFor(s: Settings, key: String): List<Int> = if (key.startsWith("dl:")) DEADLINE_LEADS else s.defaultLeads
+fun leadsFor(s: Settings, key: String): List<Int> = s.leads[key] ?: defaultLeadsFor(s, key)
 
 /** All notifications whose time falls in (afterMs, uptoMs]. */
 fun dueBetween(state: CompanionState, afterMs: Long, uptoMs: Long): List<Due> {
@@ -282,14 +318,14 @@ fun dueBetween(state: CompanionState, afterMs: Long, uptoMs: Long): List<Due> {
 
     val merged = LinkedHashMap<String, Due.Reminder>()
     for (o in occurrences(state, fromDay, toDay)) {
-        if (o.kind != Kind.TIMED) continue
+        if (o.kind != Kind.TIMED && (o.kind != Kind.DEADLINE || o.deadline?.done == true)) continue
         for (lead in o.noteLeads ?: leadsFor(s, o.key)) {
             val fire = o.atMs - lead * MIN_MS
             if (fire <= afterMs || fire > uptoMs) continue
             val id = "r|${o.key}|${o.atMs}|$lead"
             val prev = merged[id]
-            merged[id] = if (prev == null) Due.Reminder(id, fire, lead, o, listOfNotNull(o.charName.ifBlank { null }))
-            else prev.copy(charNames = (prev.charNames + o.charName).distinct())
+            merged[id] = if (prev == null) Due.Reminder(id, fire, lead, o, listOfNotNull(o.charName.ifBlank { null }), listOf(o.charId))
+            else prev.copy(charNames = (prev.charNames + o.charName).distinct(), charIds = prev.charIds + o.charId)
         }
     }
     out += merged.values
@@ -419,6 +455,66 @@ fun eventEndNote(e: DayEvent): String? = if (e.endsToday) parseTime(e.endTime)?.
 
 /** Last day or a one-day event: shown with the accent. */
 fun eventMarked(e: DayEvent): Boolean = e.endsToday || e.oneDay
+
+// ---------------------------------------------------------------- days until
+
+/** The current run of an event ([dayIdx] > 0) or its next one. */
+data class Upcoming(
+    val key: String, val emoji: String, val name: String,
+    /** Empty for the events of every kingdom. */
+    val kingdom: String,
+    val start: Int, val end: Int, val dayIdx: Int,
+    val main: Boolean, val highlight: Boolean,
+    /** Start of the run after this one; null for one-off events. */
+    val then: Int?,
+) {
+    fun daysLeft(today: Int): Int = maxOf(0, start - today)
+}
+
+/**
+ * Every event with its days left on [today], soonest first: the ones shown in the agenda, plus those switched off
+ * there because their alliance times show instead (Swordland, Tri-Alliance, Vikings). Events that come more than
+ * once under one name keep the soonest. Kingdom events without a date are left out.
+ */
+fun upcoming(state: CompanionState, today: Int): List<Upcoming> {
+    val alliances = state.characters.filter { it.on }.mapNotNull { state.alliances[it.alliance] }
+    val timed = alliances.flatMap { it.timed }.filter { it.on && it.rule.type == "event" }.map { it.rule.ev }.toSet()
+    val v = View(state.shared.anchor, emptyList(), emptyList())
+    val out = ArrayList<Upcoming>()
+    fun add(ev: CycleEvent, kingdom: String) {
+        if (!ev.hasStart) return
+        val h = currentOrNext(v, ev, today)
+        out += Upcoming("c:${ev.id}", evEmoji(ev), ev.name, kingdom, h.start, h.end, h.dayIdx, ev.main, ev.highlight, h.start + max(1, ev.every))
+    }
+    fun add(sp: SpecialEvent, kingdom: String) {
+        val s = dnum(sp.from) ?: return
+        val h = specialHit(sp, today) ?: specialHit(sp, s) ?: return
+        if (h.end >= today) out += Upcoming("s:${sp.id}", sp.emoji, sp.name, kingdom, h.start, h.end, if (h.start <= today) today - h.start + 1 else 0, false, false, null)
+    }
+    for (ev in state.shared.cycle) if (ev.on || ev.id in timed) add(ev, "")
+    for (sp in state.shared.special) if (sp.on) add(sp, "")
+    val ids = state.shared.cycle.map { it.id }.toSet()
+    for (name in alliances.map { it.kingdom }.distinct()) {
+        val k = state.kingdoms[name] ?: continue
+        for (ev in k.cycle) if (ev.on && ev.id !in ids) add(ev, name)
+        for (sp in k.special) if (sp.on) add(sp, name)
+    }
+    return out.sortedWith(compareBy({ it.start.coerceAtLeast(today) }, { it.dayIdx == 0 }, { it.end }, { it.name })).distinctBy { it.name to it.kingdom }
+}
+
+/** "now", "tomorrow" or "in 5 days". */
+fun daysText(u: Upcoming, today: Int): String = when (val d = u.daysLeft(today)) {
+    0 -> "now"
+    1 -> "tomorrow"
+    else -> "in $d days"
+}
+
+/** "day 2/6, ends Sat 26/12 · then Mon 18/01" or "Mon 28/12 – Sat 02/01". */
+fun runDates(u: Upcoming): String = when {
+    u.dayIdx > 0 -> (if (u.end > u.start) "day ${u.dayIdx}/${u.end - u.start + 1}, ends ${dayLabel(u.end)}" else "today only") + (u.then?.let { " · then ${dayLabel(it)}" } ?: "")
+    u.end > u.start -> "${dayLabel(u.start)} – ${dayLabel(u.end)}"
+    else -> dayLabel(u.start)
+}
 
 /** Mystic Trials running on day n. */
 fun trialsOn(state: CompanionState, n: Int): List<Trial> = if (!state.settings.showTrials) emptyList() else state.trials.filter { wday(n) in it.days }

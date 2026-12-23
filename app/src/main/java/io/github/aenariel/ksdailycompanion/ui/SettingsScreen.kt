@@ -68,14 +68,15 @@ private fun leadKeys(s: CompanionState, today: Int): List<Pair<String, String>> 
     val choice = s.choiceGroups.map { it.group }.toSet()
     out[groupKey(BEAR_GROUP)] = "🐻 $BEAR_GROUP"
     for (g in s.choiceGroups) out["g:${g.group}"] = withEmoji(s.alliances.values.flatMap { it.timed }.firstOrNull { it.group == g.group }?.emoji
-        ?: viewFor(s, s.kingdoms.keys.firstOrNull() ?: "").event(g.ev)?.emoji ?: "", shortName(g.group))
+        ?: viewFor(s, s.kingdoms.keys.firstOrNull() ?: "").event(g.ev)?.emoji ?: "", shortName(s, g.group))
+    for (dl in s.shared.deadlines.orEmpty()) s.shared.cycle.firstOrNull { it.id == dl.ev }?.let { out[dl.key] = withEmoji(it.emoji, deadlineTitle(it, dl)) }
     out[BATTLE_KEY] = withEmoji(BATTLE_EMOJI, BATTLE_TITLE)
     for (se in soloEvents(s)) out[se.key] = withEmoji(s.shared.cycle.firstOrNull { it.id == se.id }?.emoji ?: "", se.name)
     // Other times are per alliance: past one-offs are left out, and the alliance (and the date of a one-off) is shown
     // when there is more than one alliance, so equal names (e.g. Harvest Feast in three alliances) can be told apart
     for ((aName, a) in s.alliances) for (t in a.timed) {
         if (t.group in choice) continue
-        if (t.group.isNotBlank()) { out.putIfAbsent(groupKey(t.group), withEmoji(t.emoji, shortName(t.group))); continue }
+        if (t.group.isNotBlank()) { out.putIfAbsent(groupKey(t.group), withEmoji(t.emoji, shortName(s, t.group))); continue }
         if (isPastOneOff(t, today)) continue
         val extra = listOfNotNull(aName.takeIf { s.alliances.size > 1 },
             t.rule.takeIf { it.type == "date" }?.let { r -> dnum(r.date)?.let { dayLabel(it) } })
@@ -128,7 +129,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
             Hint("Per event (tap to change; empty = default):", Modifier.padding(top = 6.dp))
             for ((key, label) in leadKeys(s, dayOf(model.now))) {
                 val own = st.leads[key]
-                ValueRow(label, own?.let { fmtLeads(it) } ?: "default") { dialog = "lead:$key" }
+                ValueRow(label, own?.let { fmtLeads(it) } ?: if (key.startsWith("dl:")) fmtLeads(defaultLeadsFor(st, key)) else "default") { dialog = "lead:$key" }
             }
         }
 
@@ -272,7 +273,7 @@ fun SettingsScreen(model: AppModel, modifier: Modifier) {
         d != null && d.startsWith("lead:") -> {
             val key = d.removePrefix("lead:")
             TextDialog(leadKeys(s, dayOf(model.now)).firstOrNull { it.first == key }?.second ?: key, st.leads[key]?.let { fmtLeads(it) } ?: "",
-                "Empty = default (${fmtLeads(st.defaultLeads)}). 0m = when it starts.", { dialog = null }) { text ->
+                "Empty = default (${fmtLeads(defaultLeadsFor(st, key))}). 0m = when it starts.", { dialog = null }) { text ->
                 if (text.isBlank()) setSettings("leads $key default") { it.copy(leads = it.leads - key) }
                 else parseLeads(text)?.let { v -> setSettings("leads $key ${fmtLeads(v)}") { it.copy(leads = it.leads + (key to v)) } } ?: model.toast("Not understood: use e.g. 12h, 2h, 15m")
                 dialog = null

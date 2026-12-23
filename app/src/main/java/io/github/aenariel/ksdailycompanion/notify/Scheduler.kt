@@ -113,6 +113,13 @@ class PickReceiver : BroadcastReceiver() {
         val item = intent.getStringExtra(Notifier.EXTRA_ITEM) ?: return
         val notifId = intent.getIntExtra(Notifier.EXTRA_NOTIF, 0)
         val s = Store.load(ctx)
+        if (item == DONE) {
+            Store.save(ctx, withDeadline(s, charId, key, true))
+            Log.i("Done from notification: ${s.characters.firstOrNull { it.id == charId }?.name ?: charId} $key")
+            Scheduler.replan(ctx, "deadline done")
+            Notifier.refreshDeadline(ctx, Store.load(ctx), key)
+            return
+        }
         val picks = s.picks.toMutableMap()
         picks[charId] = (picks[charId] ?: emptyMap()) + (key to item)
         Store.save(ctx, s.copy(picks = picks))

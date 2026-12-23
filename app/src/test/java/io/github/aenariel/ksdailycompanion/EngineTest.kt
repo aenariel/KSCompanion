@@ -13,10 +13,10 @@ class EngineTest {
         "2026-11-09",
         listOf(
             CycleEvent("brawl", "🌟", "Alliance Brawl", 0, 7, 28, showDay = true, maxDay = 6, endTime = "12 UTC"),
-            CycleEvent("swordland", "🏯", "Swordland Showdown", 0, 7, 14, on = false),
-            CycleEvent("triclash", "🏤", "Tri-Alliance Clash", 14, 6, 28, on = false),
+            CycleEvent("swordland", "🏯", "Swordland Showdown", 0, 7, 14, on = false, short = "Swordland"),
+            CycleEvent("triclash", "🏤", "Tri-Alliance Clash", 14, 6, 28, on = false, short = "Tri-Alliance"),
             CycleEvent("castle", "🌟 🏰", "Castle Battle", 12, 1, 28, startTime = "12 UTC"),
-            CycleEvent("vikings", "\uE041", "Viking Vengeance", 8, 3, 14, days = listOf(1, 3)),
+            CycleEvent("vikings", "\uE041", "Viking Vengeance", 8, 3, 14, days = listOf(1, 3), short = "Vikings"),
             CycleEvent("kvkmatch", "🌟 🏰", "KvK: Matchmaking Phase", 19, 2, 28, lastDay = false, highlight = true),
             CycleEvent("eternity", "🔅", "Eternity's Reach", 8, 1, 14),
         ),
@@ -204,8 +204,8 @@ class EngineTest {
     }
 
     @Test fun shortNamesAndLabels() {
-        assertEquals("Swordland", shortName("Swordland Showdown")); assertEquals("Tri-Alliance", shortName("Tri-Alliance Clash"))
-        assertEquals("Vikings", shortName(VIKING_GROUP)); assertEquals("Eternity's Reach", shortName("Eternity's Reach"))
+        assertEquals("Swordland", shortName(base, "Swordland Showdown")); assertEquals("Tri-Alliance", shortName(base, "Tri-Alliance Clash"))
+        assertEquals("Vikings", shortName(base, VIKING_GROUP)); assertEquals("Eternity's Reach", shortName(base, "Eternity's Reach"))
         assertEquals("Ffs, #1130", allianceLabel("Ffs", "1130"))
         val st = base.copy(kingdoms = mapOf("1130" to defaultKingdom("old")), alliances = mapOf("Ffs" to defaultAlliance("1130")),
             characters = listOf(Character("a", "Pingu", "Ffs")))
@@ -355,6 +355,48 @@ class EngineTest {
         assertEquals(listOf("c:mobilization"), globalEvents(st, d("2026-12-22")).filter { it.main }.map { it.key })
         val off = st.copy(shared = st.shared.copy(cycle = st.shared.cycle.map { it.copy(main = false) }))
         assertEquals(off, withSchema3(off))   // only once: the published file decides afterwards
+    }
+
+    @Test fun deadlines() {
+        val chars = listOf(Character("a", "Pingu", "My alliance", color = 1), Character("b", "Mara", "My alliance", color = 2),
+            Character("c", "Off", "My alliance", color = 3, off = setOf("g:Swordland Showdown")), Character("e", "Never", "My alliance", color = 4, usual = mapOf("Swordland Showdown" to NONE)))
+        val st = base.copy(characters = chars, settings = base.settings.copy(arenaOn = false),
+            shared = base.shared.copy(deadlines = listOf(Deadline("swordland-vote", "swordland", "voting ends", 2, "24 UTC"))))
+        // Swordland is off in the agenda and still has its deadline: Tuesday 22/12, end of the day
+        val day = d("2026-12-22")
+        fun rows(s: CompanionState) = occurrences(s, day - 1, day + 5).filter { it.kind == Kind.DEADLINE }
+        assertEquals(listOf("a", "b"), rows(st).map { it.charId }.sorted())
+        val o = rows(st).first()
+        assertEquals(day, o.day); assertEquals("24:00 UTC", o.utcText); assertEquals("Swordland: voting ends", o.title); assertEquals(ms("2026-12-23", "00:00"), o.atMs)
+        fun due(s: CompanionState) = dueBetween(s, ms("2026-12-22", "00:00"), ms("2026-12-23", "00:00")).filterIsInstance<Due.Reminder>().filter { it.occ.kind == Kind.DEADLINE }
+        assertEquals(listOf(ms("2026-12-22", "22:00")), due(st).map { it.fireAt })
+        assertEquals(listOf("a", "b"), due(st)[0].charIds.sorted())
+        // done: only that character, only that week; undone again
+        val key = o.deadline!!.occKey
+        val done = withDeadline(st, "a", key, true)
+        assertEquals(listOf(listOf("b")), due(done).map { it.charIds })
+        assertTrue(occurrences(done, day + 14, day + 14).filter { it.kind == Kind.DEADLINE }.none { it.deadline!!.done })
+        assertEquals(due(st), due(withDeadline(done, "a", key, false)))
+        // a legion already picked for the week counts as done
+        val picked = st.copy(picks = mapOf("b" to mapOf(occKey("Swordland Showdown", d("2026-12-21")) to NONE)))
+        assertTrue(rows(picked).first { it.charId == "b" }.deadline!!.viaPick); assertEquals(listOf("a"), due(picked)[0].charIds)
+    }
+
+    @Test fun daysUntilEvents() {
+        val today = d("2026-12-22")
+        val mob = CycleEvent("mobilization", "🏆", "Alliance Mobilization", 14, 6, 28, main = true)
+        val off = CycleEvent("hallheroes", "🦸", "Hall of Heroes", 6, 3, 7, on = false)
+        val undated = CycleEvent("sovereign", "👑", "Call of the Sovereign", NO_START, 3, 28)
+        val st = base.copy(characters = listOf(Character("a", "Pingu", "My alliance", color = 1)), shared = base.shared.copy(cycle = base.shared.cycle + mob + off),
+            kingdoms = mapOf("My kingdom" to Kingdom("young", listOf(undated, CycleEvent("desert", "🐺", "Desert Trial", 2, 3, 14)), emptyList())))
+        val u = upcoming(st, today).associateBy { it.name }
+        assertEquals("now", daysText(u["Alliance Mobilization"]!!, today))
+        assertEquals("day 2/6, ends Sat 26/12 · then Mon 18/01", runDates(u["Alliance Mobilization"]!!))
+        assertEquals("tomorrow", daysText(u["Desert Trial"]!!, today)); assertEquals("My kingdom", u["Desert Trial"]!!.kingdom)
+        assertEquals("in 13 days", daysText(u["Alliance Brawl"]!!, today))
+        assertTrue("Swordland Showdown" in u)      // off in the agenda, but the alliance has times for it
+        assertFalse("Hall of Heroes" in u); assertFalse("Call of the Sovereign" in u); assertFalse("Fantasy Theater" in u)
+        assertEquals(upcoming(st, today).map { it.daysLeft(today) }.sorted(), upcoming(st, today).map { it.daysLeft(today) })
     }
 
     @Test fun releaseVersions() {

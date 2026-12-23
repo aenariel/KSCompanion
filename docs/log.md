@@ -2,6 +2,13 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-23 — days until, deadline alerts, published short names
+- Agenda: second view "Days until" (`upcoming`), main events first; `StatusRow` shared with `EventRow`.
+- `Shared.deadlines`: reminders (2 h before by default) per character until marked as done, from the notification or the agenda; a legion pick counts as done. Saved in `picks` as "<deadline id>@<start>" = "done".
+- Short names come from events.json (`short`); the fixed list is gone.
+- Fix: opening the app applied a new events.json without its kingdom events and legion days (now `withShared`, as in the background check).
+- events.json v12 bundled. Model tests 24/24.
+
 ## 2026-12-22 — main event on top of each day, periods keep the run
 - `CycleEvent.main` (SCHEMA 3 marks the four published ones once); `GlobalRows` shows "Main event" above "Global"; also first in the daily summary.
 - `startWithPeriod`: a new published period (or a format reset) keeps the current or next run instead of start mod period.

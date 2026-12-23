@@ -53,10 +53,11 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
         listOf(
             CycleEvent("armament2", "🛡️", "Armament Competition", 4, 2, 14),
             CycleEvent("mobilization", "🏆", "Alliance Mobilization", 14, 7, 28, main = true),
-            CycleEvent("triclash", "🏤", "Tri-Alliance Clash", 14, 6, 28),
+            CycleEvent("triclash", "🏤", "Tri-Alliance Clash", 14, 6, 28, short = "Tri-Alliance"),
             CycleEvent("kvkmatch", "🌟 🏰", "KvK: Matchmaking Phase", 19, 2, 28, lastDay = false, highlight = true),
         ),
         emptyList(),
+        deadlines = listOf(Deadline("tri-vote", "triclash", "voting ends", 5, "24 UTC"), Deadline("tri-reg", "triclash", "registration ends", 5, "23 UTC")),
     )
 
     /** Two kingdoms, three alliances, four characters (one with a long name), Friday 27/11 and Saturday 28/11 2026. */
@@ -112,10 +113,22 @@ class LayoutSnapshotTest(private val label: String, private val device: DeviceCo
     fun agendaEvents() {
         paparazzi.snapshot {
             Screen {
-                ScreenHeader(Tab.AGENDA, "Next 7 days", "Game days are UTC days. Times: UTC · your local time (Europe/Lisbon).")
+                ScreenHeader(Tab.AGENDA, hint = "Game days are UTC days. Times: UTC · your local time (Europe/Lisbon).")
+                AgendaViews(false) {}
                 SectionCard(dayLabel(fri)) { Events(fri) }
             }
         }
+    }
+
+    @Test
+    fun daysUntil() {
+        paparazzi.snapshot { Screen { AgendaViews(true) {}; DaysUntil(upcoming(state, fri), fri) } }
+    }
+
+    @Test
+    fun agendaDeadlines() {
+        val rows = occurrences(withDeadline(state, "a", occKey("tri-vote", fri - 4), true), fri, fri).filter { it.kind == Kind.DEADLINE && it.charId in setOf("a", "c") }
+        paparazzi.snapshot { Screen { SectionCard(dayLabel(fri)) { for ((o, chars) in mergeRows(rows, byId)) OccurrenceRow(o, chars, now, zone) {} } } }
     }
 
     @Test

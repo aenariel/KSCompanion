@@ -73,7 +73,7 @@ object Notifier {
     fun post(ctx: Context, s: CompanionState, due: List<Due>, now: Long) {
         val zone = ZoneId.systemDefault()
         for (d in due) when (d) {
-            is Due.Reminder -> reminder(ctx, d, now, zone, s.characters.firstOrNull { it.id == d.occ.charId }?.color ?: 0)
+            is Due.Reminder -> reminder(ctx, d, now, zone, s, s.characters.firstOrNull { it.id == d.occ.charId }?.color ?: 0)
             is Due.Prompt -> prompt(ctx, d, zone, s, s.characters.firstOrNull { it.id == d.charId }?.color ?: 0)
             is Due.Digest -> digest(ctx, s, d, zone)
             is Due.Arena -> arena(ctx, d, now, zone)
@@ -81,15 +81,39 @@ object Notifier {
         }
     }
 
-    private fun reminder(ctx: Context, d: Due.Reminder, now: Long, zone: ZoneId, color: Int) {
+    private fun reminder(ctx: Context, d: Due.Reminder, now: Long, zone: ZoneId, s: CompanionState, color: Int, silent: Boolean = false) {
         val o = d.occ
         if (o.atMs < now - 5 * MIN_MS) { Log.i("Skip reminder for ${o.title}: already started"); return }
         val left = ((o.atMs - now + 30_000) / MIN_MS).toInt()
         val title = withEmoji(o.emoji, o.title) + " " + fmtIn(left)
         val text = (if (d.charNames.isEmpty()) "" else d.charNames.joinToString(", ") + " · ") + fmtBoth(o.atMs, zone)
         Log.i("Notify reminder: $title — $text (lead ${fmtLead(d.lead)})")
-        show(ctx, d.id.hashCode(), builder(ctx, CH_REMINDERS).setContentTitle(title).setContentText(text)
-            .setWhen(o.atMs).setShowWhen(true).setCategory(NotificationCompat.CATEGORY_REMINDER).also { if (color != 0) it.setColor(color) })
+        val b = builder(ctx, CH_REMINDERS).setContentTitle(title).setContentText(text).setSilent(silent)
+            .setWhen(o.atMs).setShowWhen(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
+        if (color != 0) b.setColor(color)
+        val dl = o.deadline
+        if (dl == null) { show(ctx, d.id.hashCode(), b); return }
+        // a deadline: one notification per closing time (a later reminder replaces it), with a "done" button per character
+        val chars = d.charIds.mapNotNull { id -> s.characters.firstOrNull { it.id == id } }
+        for (ch in chars.take(3)) b.addAction(0, "✓ " + when {
+            chars.size == 1 -> "Done"
+            chars.count { it.name == ch.name } > 1 -> "${ch.name} (${ch.alliance})"
+            else -> ch.name
+        }, pickIntent(ctx, ch.id, dl.occKey, DONE, deadlineNotifId(dl.occKey)))
+        b.setStyle(NotificationCompat.BigTextStyle().bigText(text + if (chars.size > 3) "\nMore characters: open the app." else ""))
+        show(ctx, deadlineNotifId(dl.occKey), b)
+    }
+
+    private fun deadlineNotifId(occKey: String): Int = "dl|$occKey".hashCode()
+
+    /** After a "done" button: shows the reminder again for the characters still missing, or removes it. */
+    fun refreshDeadline(ctx: Context, s: CompanionState, occKey: String) {
+        val now = System.currentTimeMillis()
+        val left = occurrences(s, dayOf(now) - 1, dayOf(now) + 7).filter { it.deadline?.occKey == occKey && !it.deadline.done }
+        Log.i("Deadline $occKey: ${left.size} character(s) left")
+        if (left.isEmpty() || left[0].atMs < now) { cancel(ctx, deadlineNotifId(occKey)); return }
+        reminder(ctx, Due.Reminder("", now, 0, left[0], left.map { it.charName }, left.map { it.charId }), now, ZoneId.systemDefault(), s,
+            s.characters.firstOrNull { it.id == left[0].charId }?.color ?: 0, silent = true)
     }
 
     /** "Swordland (Legion 2)" -> "Legion 2". */
@@ -109,7 +133,7 @@ object Notifier {
             val m = parseTime(o.time)
             shortLabel(o.label) + ": " + (m?.let { fmtBoth(battleMs(s, d, o) ?: (it * MIN_MS), zone) } ?: o.time)
         }
-        val title = withEmoji(d.options.first().emoji, "${shortName(d.group.group)}: which legion?")
+        val title = withEmoji(d.options.first().emoji, "${shortName(s, d.group.group)}: which legion?")
         val text = "${d.charName} — registration is open." + (usual?.let { " Usual: $it." } ?: "")
         val b = builder(ctx, CH_LEGION).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$times" + if (d.options.size > 2) "\nMore legions: open the app." else ""))
@@ -151,7 +175,7 @@ object Notifier {
         val group = occ.substringBeforeLast('@')
         val who = charLabel(s, ch)
         val solo = soloEvents(s).firstOrNull { it.name == group }
-        val text = if (item == NONE) "$who: not playing ${shortName(group)}" else if (solo != null) {
+        val text = if (item == NONE) "$who: not playing ${shortName(s, group)}" else if (solo != null) {
             val day = dnum(occ.substringAfterLast('@'))
             val h = item.toIntOrNull() ?: 0
             "$who: $group" + (day?.let { " · ${dayLabel(it)} ${fmtBoth(it * DAY_MS + h * 60 * MIN_MS, ZoneId.systemDefault())}" } ?: "")
@@ -194,6 +218,7 @@ object Notifier {
                 Kind.CHOICE_PENDING -> "${withEmoji(o.emoji, o.title)}: ${if (o.solo != null) "time" else "legion"} not set"
                 Kind.CHOICE_NONE -> continue
                 Kind.BATTLE_TBD -> "${withEmoji(o.emoji, o.title)}: time TBD"
+                Kind.DEADLINE -> if (o.deadline?.done == true) continue else "${o.utcText} · ${fmtLocal(o.atMs, zone)} · ${withEmoji(o.emoji, o.title)}"
             }
             merged.getOrPut(label) { ArrayList() } += o.charName
         }

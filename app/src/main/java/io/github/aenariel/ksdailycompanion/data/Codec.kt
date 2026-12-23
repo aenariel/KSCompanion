@@ -25,14 +25,14 @@ object Codec {
         on = o.optBoolean("on", true), showDay = o.optBoolean("showDay"), maxDay = o.optInt("maxDay"),
         endTime = o.str("endTime"), startTime = o.str("startTime"),
         days = intList(o.optJSONArray("days")) ?: emptyList(), lastDay = o.optBoolean("lastDay", true), highlight = o.optBoolean("highlight"),
-        main = o.optBoolean("main"),
+        main = o.optBoolean("main"), short = o.str("short"),
         gen4Name = o.str("gen4Name"), gen4Emoji = o.str("gen4Emoji"),
     )
 
     fun cycle(e: CycleEvent): JSONObject = JSONObject()
         .put("id", e.id).put("emoji", e.emoji).put("name", e.name).put("start", if (e.hasStart) e.start else JSONObject.NULL).put("len", e.len).put("every", e.every)
         .put("on", e.on).put("showDay", e.showDay).put("maxDay", e.maxDay).put("endTime", e.endTime).put("startTime", e.startTime)
-        .put("days", arr(e.days)).put("lastDay", e.lastDay).put("highlight", e.highlight).put("main", e.main)
+        .put("days", arr(e.days)).put("lastDay", e.lastDay).put("highlight", e.highlight).put("main", e.main).put("short", e.short)
         .also { if (e.gen4Name.isNotBlank()) it.put("gen4Name", e.gen4Name); if (e.gen4Emoji.isNotBlank()) it.put("gen4Emoji", e.gen4Emoji) }
 
     fun special(o: JSONObject) = SpecialEvent(o.str("id"), o.str("emoji"), o.str("name"), o.str("from"), o.str("to"), o.optBoolean("on", true), o.optBoolean("showDay"))
@@ -66,12 +66,15 @@ object Codec {
             LegionDef(l.str("group"), l.str("ev"), l.optInt("regFrom", 3), l.optInt("regTo", 4), l.optInt("battleDay", 7))
         }?.filter { it.group.isNotBlank() && it.ev.isNotBlank() },
         kingdomEvents = o.optJSONArray("kingdomEvents")?.mapObj(::cycle)?.filter { it.id.isNotBlank() && it.name.isNotBlank() },
+        deadlines = o.optJSONArray("deadlines")?.mapObj { d -> Deadline(d.str("id"), d.str("ev"), d.str("label"), d.optInt("day", 1), d.str("time")) }
+            ?.filter { it.id.isNotBlank() && it.ev.isNotBlank() },
     )
 
     fun shared(s: Shared): JSONObject = JSONObject().put("anchor", s.anchor).put("cycle", arr(s.cycle.map(::cycle))).put("special", arr(s.special.map(::special))).also { o ->
         s.trials?.let { o.put("trials", arr(it.map(::trial))) }
         s.slots?.let { o.put("slots", JSONObject().put("eternity", arr(it.eternity)).put("battles", arr(it.battles))) }
         s.kingdomEvents?.let { o.put("kingdomEvents", arr(it.map(::cycle))) }
+        s.deadlines?.let { o.put("deadlines", arr(it.map { d -> JSONObject().put("id", d.id).put("ev", d.ev).put("label", d.label).put("day", d.day).put("time", d.time) })) }
         s.legions?.let { o.put("legions", arr(it.map { l -> JSONObject().put("group", l.group).put("ev", l.ev).put("regFrom", l.regFrom).put("regTo", l.regTo).put("battleDay", l.battleDay) })) }
     }
 

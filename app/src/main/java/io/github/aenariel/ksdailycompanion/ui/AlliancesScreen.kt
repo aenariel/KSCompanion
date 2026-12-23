@@ -37,7 +37,7 @@ fun AlliancesScreen(model: AppModel, modifier: Modifier) {
                     val traps = a.timed.filter { it.on && it.group == BEAR_GROUP }
                     if (traps.isNotEmpty()) Hint("🐻 " + traps.joinToString(" · ") { Notifier.shortLabel(it.label) + " " + hhmm(it.time) }, ind)
                     val vv = a.timed.filter { it.on && it.group == VIKING_GROUP && it.time.isNotBlank() }
-                    if (vv.isNotEmpty()) Hint("🪓 " + shortName(VIKING_GROUP) + ": " + vv.joinToString(" · ") { it.label + " " + hhmm(it.time) }, ind)
+                    if (vv.isNotEmpty()) Hint("🪓 " + shortName(model.state, VIKING_GROUP) + ": " + vv.joinToString(" · ") { it.label + " " + hhmm(it.time) }, ind)
                     for ((g, items) in a.timed.filter { it.on && it.group in choiceNames }.groupBy { it.group })
                         Hint(withEmoji(items[0].emoji, items.joinToString(" · ") { legionName(it) + " " + hhmm(it.time) }), ind)
                 }
@@ -120,7 +120,7 @@ private fun AllianceDialog(model: AppModel, original: String?, start: Alliance, 
                     }
                 }
 
-                SectionCard("🪓 ${shortName(VIKING_GROUP)}") {
+                SectionCard("🪓 ${shortName(model.state, VIKING_GROUP)}") {
                     val vv = a.timed.filter { it.group == VIKING_GROUP }
                     if (vv.isEmpty()) TextButton(onClick = { a = a.copy(timed = a.timed + vikingItems()) }) { Text("Add Viking Vengeance times") }
                     for (t in vv) ValueRow(t.label + if (t.on) "" else " (off)", if (t.time.isBlank()) "not set" else hhmm(t.time) + " UTC",
@@ -194,7 +194,7 @@ private fun TimeDialog(model: AppModel, start: TimedItem, allowEmpty: Boolean = 
     val time = if (allowEmpty && text.isBlank()) "" else normTime(text)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { DialogTitle(displayEmoji(start.emoji), if (start.group == VIKING_GROUP) "${shortName(VIKING_GROUP)} · ${start.label}" else Notifier.shortLabel(start.label)) },
+        title = { DialogTitle(displayEmoji(start.emoji), if (start.group == VIKING_GROUP) "${shortName(model.state, VIKING_GROUP)} · ${start.label}" else Notifier.shortLabel(start.label)) },
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, label = { Text("Time (UTC)") }, singleLine = true, isError = time == null, modifier = Modifier.fillMaxWidth())

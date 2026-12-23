@@ -7,6 +7,9 @@ with reminder times you choose (e.g. 12 h and 2 h before). Everything stays on t
 - **Legions**: on Swordland / Tri-Alliance registration days the app asks which legion each character is in
   (notification buttons *Legion 1 / Legion 2 / Not playing*), then reminds you before that legion's battle.
   A "usual legion" per character covers the weeks you don't answer.
+- **Votes and registrations**: reminds you before the Swordland and Tri-Alliance votes and legion registrations and the
+  Alliance Championship registration close (2 h before by default), until you mark each character as done.
+- **Days until**: a second agenda view with the days left until every event, main ones first.
 - **Times are UTC** (game time), always shown with your local time next to them.
 - **Alliances** (3-character tags) hold the times: legion hours, Bear Traps…
 - **Kingdoms** (#number) hold the dates of their own rotating events (Fishing, Desert Trial / Champion's Way,
@@ -23,7 +26,7 @@ with reminder times you choose (e.g. 12 h and 2 h before). Everything stays on t
   optional character); tap it to edit or delete. Dropped 7 days after its day.
 - **Mystic Trials** of the day with their troop ratio (from the agenda's list).
 - From `events.json` (when published there): Mystic Trials, the possible hours of Eternity's Reach and of the
-  Friday battles, and the legion registration and battle days — see the KSDailyAgenda README.
+  Friday battles, and the legion registration and battle days, and the closing times of votes and registrations — see the KSDailyAgenda README.
 - Event options from `events.json`: `days` (which days of the event to show), `lastDay` (mark the last day),
   `highlight` (the event stands out and gets a 🌟). Accent colour is set in Settings → Appearance (blue by default).
 - **Settings → Reset**: reset event formats (global list as published, kingdom events to their default format,

@@ -24,11 +24,14 @@ data class CycleEvent(
     val highlight: Boolean = false,
     /** The week's main event (Alliance Brawl, Strongest Governor, Alliance Mobilization, KvK): on top of each day. */
     val main: Boolean = false,
+    /** Short name ("Mobilization"); empty = the full name. */
+    val short: String = "",
     /** Kingdom event templates only: name and icon in Gen 4+ kingdoms (Desert Trial -> Champion's Way). */
     val gen4Name: String = "",
     val gen4Emoji: String = "",
 ) {
     val hasStart: Boolean get() = start != NO_START
+    val shortOrName: String get() = short.ifBlank { name }
 }
 
 /** Start of a kingdom event whose date is not set yet: never shown until the user sets it. */
@@ -85,10 +88,20 @@ data class Shared(
     val legions: List<LegionDef>? = null,
     /** Kingdom events (format only; each kingdom keeps its own dates). */
     val kingdomEvents: List<CycleEvent>? = null,
+    /** Votes and registrations that close at a set hour. */
+    val deadlines: List<Deadline>? = null,
 )
 
 /** Possible hours (UTC). */
 data class Slots(val eternity: List<Int>, val battles: List<Int>)
+
+/**
+ * A vote or registration of event [ev] that closes on its day [day] at [time] UTC ("24 UTC" = the end of that day).
+ * [label] completes the event's name: "voting ends", "registration ends".
+ */
+data class Deadline(val id: String, val ev: String, val label: String, val day: Int, val time: String) {
+    val key: String get() = "dl:$id"
+}
 
 /** A legion event: registration days and battle day, counted in days of event [ev]. */
 data class LegionDef(val group: String, val ev: String, val regFrom: Int, val regTo: Int, val battleDay: Int)
@@ -202,6 +215,8 @@ val DEFAULT_TRIALS = listOf(
 
 const val SCHEMA = 3
 const val NONE = "none"
+/** Pick saved for a [Deadline] the character has dealt with. */
+const val DONE = "done"
 const val DEFAULT_EVENTS_URL = "https://aenariel.github.io/KSDailyAgenda/events.json"
 
 val DEFAULT_CHOICE_GROUPS = listOf(
@@ -371,7 +386,7 @@ fun applyKingdomEvents(s: CompanionState, templates: List<CycleEvent>?, today: I
             val renamed = t.gen4Name.isNotBlank() && e.name == other.name
             cycle[i] = e.copy(
                 id = t.id, len = f.len, every = f.every, showDay = f.showDay, maxDay = f.maxDay, startTime = f.startTime,
-                endTime = f.endTime, days = f.days, lastDay = f.lastDay, highlight = f.highlight,
+                endTime = f.endTime, days = f.days, lastDay = f.lastDay, highlight = f.highlight, short = f.short,
                 name = if (renamed) f.name else e.name,
                 emoji = if (renamed && (e.emoji.isBlank() || e.emoji == other.emoji)) f.emoji else e.emoji,
                 start = startWithPeriod(s.shared.anchor, e, f.every, today),

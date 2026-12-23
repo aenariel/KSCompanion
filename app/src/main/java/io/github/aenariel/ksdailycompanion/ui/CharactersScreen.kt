@@ -35,7 +35,7 @@ fun CharactersScreen(model: AppModel, modifier: Modifier) {
                     Text(charLabel(s, c), fontWeight = FontWeight.SemiBold)
                     if (al == null) Hint("Alliance missing: ${c.alliance}")
                     val usual = s.choiceGroups.mapNotNull { g ->
-                        c.usual[g.group]?.let { u -> shortName(g.group) + ": " + if (u == NONE) "not playing" else (al?.timed?.firstOrNull { it.id == u }?.let { Notifier.shortLabel(it.label) } ?: u) }
+                        c.usual[g.group]?.let { u -> shortName(s, g.group) + ": " + if (u == NONE) "not playing" else (al?.timed?.firstOrNull { it.id == u }?.let { Notifier.shortLabel(it.label) } ?: u) }
                     }
                     if (usual.isNotEmpty()) Hint("Usual: " + usual.joinToString(" · "))
                     if (!c.on) Hint("Notifications off")
@@ -91,7 +91,7 @@ private fun CharacterDialog(model: AppModel, start: Character, onClose: () -> Un
                     for (g in s.choiceGroups) {
                         val opts = al.timed.filter { it.on && it.group == g.group }
                         if (opts.isEmpty()) continue
-                        Picker(shortName(g.group), c.usual[g.group] ?: "",
+                        Picker(shortName(s, g.group), c.usual[g.group] ?: "",
                             listOf("" to "Ask") + opts.map { it.id to Notifier.shortLabel(it.label) + " · " + it.time } + listOf(NONE to "Not playing"),
                             Modifier.padding(vertical = 2.dp)) { v -> c = c.copy(usual = if (v.isEmpty()) c.usual - g.group else c.usual + (g.group to v)) }
                     }
@@ -115,7 +115,7 @@ private fun CharacterDialog(model: AppModel, start: Character, onClose: () -> Un
                         }
                         val opts = items.map { it.id to "${Notifier.shortLabel(it.label)} · ${normTime(it.time) ?: "not set"}" } +
                             listOf(ALL_ITEMS to "All", NO_ITEMS to "None") + (if (current == CUSTOM) listOf(CUSTOM to "Some") else emptyList())
-                        Picker(withEmoji(items[0].emoji, shortName(group)), current, opts, Modifier.padding(vertical = 2.dp)) { v ->
+                        Picker(withEmoji(items[0].emoji, shortName(s, group)), current, opts, Modifier.padding(vertical = 2.dp)) { v ->
                             if (v != CUSTOM) {
                                 val offNow = when (v) {
                                     ALL_ITEMS -> emptySet()
@@ -127,8 +127,12 @@ private fun CharacterDialog(model: AppModel, start: Character, onClose: () -> Un
                         }
                     }
                     val rows = ArrayList<Triple<String, String, String>>()
-                    for (t in timed.filter { it.group !in groups.keys && !isPastOneOff(it, dayOf(model.now)) }) rows += Triple("t:${t.id}", withEmoji(t.emoji, itemTitle(t)), normTime(t.time) ?: t.time)
-                    for (g in s.choiceGroups) if (al.timed.any { it.on && it.group == g.group }) rows += Triple("g:${g.group}", shortName(g.group), "legion battles and registration")
+                    for (t in timed.filter { it.group !in groups.keys && !isPastOneOff(it, dayOf(model.now)) }) rows += Triple("t:${t.id}", withEmoji(t.emoji, itemTitle(s, t)), normTime(t.time) ?: t.time)
+                    for (g in s.choiceGroups) if (al.timed.any { it.on && it.group == g.group }) rows += Triple("g:${g.group}", shortName(s, g.group), "legion battles and registration")
+                    for (dl in s.shared.deadlines.orEmpty()) viewFor(s, al.kingdom).event(dl.ev)?.let { ev ->
+                        // hidden while the character doesn't play the event; its own switch is kept
+                        if (hasDeadline(s, c.copy(off = c.off - dl.key), dl)) rows += Triple(dl.key, withEmoji(ev.emoji, deadlineTitle(ev, dl)), "until you mark it as done")
+                    }
                     for (ev in viewFor(s, al.kingdom).cycle.filter { it.on && it.startTime.isNotBlank() }) rows += Triple("c:${ev.id}", withEmoji(ev.emoji, ev.name), ev.startTime)
                     rows += Triple(BATTLE_KEY, withEmoji(BATTLE_EMOJI, BATTLE_TITLE), "Fridays; set the hours in the agenda")
                     for (se in soloEvents(s)) rows += Triple(se.key, withEmoji(viewFor(s, al.kingdom).event(se.id)?.emoji ?: "", se.name), "your time slot, asked the day before")

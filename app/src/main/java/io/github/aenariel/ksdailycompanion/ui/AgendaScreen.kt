@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,6 +42,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     val zone = ZoneId.systemDefault()
     val today = dayOf(now)
     var who by remember { mutableStateOf(ALL) }
+    var daysUntil by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf<Occurrence?>(null) }
     var battleFor by remember { mutableStateOf<Pair<String, Int>?>(null) }   // alliance, day
     var soloFor by remember { mutableStateOf<Occurrence?>(null) }
@@ -62,7 +64,8 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
 
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         item {
-            ScreenHeader(Tab.AGENDA, "Next 7 days", "Game days are UTC days. Times: UTC · your local time (${zone.id}).")
+            ScreenHeader(Tab.AGENDA, hint = "Game days are UTC days. Times: UTC · your local time (${zone.id}).")
+            AgendaViews(daysUntil) { daysUntil = it }
             if (!model.notificationsAllowed) SectionCard("Notifications are off") {
                 Text("Reminders can't show until notifications are allowed for this app.")
                 TextButton(onClick = {
@@ -85,7 +88,8 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
                 Picker("Showing", who, listOf(ALL to "All characters") + s.characters.map { it.id to charLabel(s, it) }) { who = it }
             }
         }
-        for (n in today..today + 6) {
+        if (daysUntil) item(key = "until") { DaysUntil(upcoming(shown, today), today) }
+        else for (n in today..today + 6) {
             val rows = occ.filter { it.day == n }
             item(key = "day$n") {
                 SectionCard((if (n == today) "Today · " else if (n == today + 1) "Tomorrow · " else "") + dayLabel(n),
@@ -104,6 +108,7 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
                             o.noteId != null -> noteFor = o.day to s.notes.firstOrNull { it.id == o.noteId }
                             o.key == BATTLE_KEY -> battleFor = o.alliance to o.day
                             o.solo != null -> soloFor = o
+                            o.deadline != null -> model.update("${o.title} ${o.charName} done=${!o.deadline.done}") { withDeadline(it, o.charId, o.deadline.occKey, !o.deadline.done) }
                             else -> choosing = o
                         }
                     }
@@ -122,6 +127,28 @@ fun AgendaScreen(model: AppModel, modifier: Modifier, onGo: (Tab) -> Unit) {
     battleFor?.let { (al, day) -> BattleDialog(model, al, day) { battleFor = null } }
     soloFor?.let { o -> SoloDialog(model, o) { soloFor = null } }
     noteFor?.let { (day, note) -> NoteDialog(model, day, note) { noteFor = null } }
+}
+
+/** The two views of the agenda: day by day, or how long until each event. */
+@Composable
+internal fun AgendaViews(daysUntil: Boolean, onPick: (Boolean) -> Unit) {
+    ButtonRow {
+        for ((value, label) in listOf(false to "📅 Next 7 days", true to "⏳ Days until")) FilterChip(selected = daysUntil == value, onClick = { onPick(value) },
+            label = { Text(label) }, modifier = Modifier.padding(end = 8.dp))
+    }
+}
+
+/** Days until each event: the main ones, then the others, soonest first. */
+@Composable
+internal fun DaysUntil(list: List<Upcoming>, today: Int) {
+    val (main, other) = list.partition { it.main }
+    for ((title, events) in listOf("🏅 Main events" to main, "🌍 Other events" to other)) {
+        if (events.isEmpty()) continue
+        SectionCard(title) {
+            for (u in events) StatusRow(daysText(u, today), withEmoji(u.emoji, u.name), marked = u.dayIdx > 0, highlight = u.highlight,
+                sub = (if (u.kingdom.isEmpty()) "" else kingdomTag(u.kingdom) + " · ") + runDates(u))
+        }
+    }
 }
 
 /** Events of every kingdom: the week's main event on top, the others under "Global". */
@@ -199,21 +226,25 @@ internal fun GroupLabel(text: String) {
 /** Halfway between the row colour and a highlight colour: marks without shouting. */
 private fun soft(base: Color, tint: Color): Color = androidx.compose.ui.graphics.lerp(base, tint, 0.5f)
 
-/** An event without a time: same layout as the time rows. Last day and one-day events use the accent; KvK the second accent.
+/** An event without a time. Last day and one-day events use the accent; KvK the second accent. */
+@Composable
+internal fun EventRow(e: DayEvent) = StatusRow(eventStatus(e), withEmoji(e.emoji, e.name), eventMarked(e), e.highlight, note = eventEndNote(e))
+
+/** Status on the left, name (and an optional second line) on the right: same layout as the time rows.
  *  With little room (narrow screen or large text) the status goes on its own line above the name. */
 @Composable
-internal fun EventRow(e: DayEvent) {
-    val marked = eventMarked(e)
+internal fun StatusRow(status: String, name: String, marked: Boolean, highlight: Boolean, note: String? = null, sub: String? = null) {
     val hl = kvkHighlight()
     // Marked events: a softened background, no bar (the bar is the characters' colour on scheduled rows)
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val bg = when { e.highlight -> soft(base, hl.container); marked -> soft(base, MaterialTheme.colorScheme.primaryContainer); else -> base }
-    val fg = when { e.highlight -> hl.onContainer; marked -> MaterialTheme.colorScheme.onPrimaryContainer; else -> MaterialTheme.colorScheme.onSurface }
-    val note = eventEndNote(e)
-    @Composable fun status() = Text(eventStatus(e), style = MaterialTheme.typography.labelLarge,
-        fontWeight = if (marked) FontWeight.Bold else FontWeight.Normal, color = if (marked || e.highlight) fg else MaterialTheme.colorScheme.onSurfaceVariant)
-    @Composable fun name(m: Modifier) = Text(withEmoji(e.emoji, e.name), modifier = m, color = fg,
-        fontWeight = if (marked || e.highlight) FontWeight.SemiBold else FontWeight.Normal)
+    val bg = when { highlight -> soft(base, hl.container); marked -> soft(base, MaterialTheme.colorScheme.primaryContainer); else -> base }
+    val fg = when { highlight -> hl.onContainer; marked -> MaterialTheme.colorScheme.onPrimaryContainer; else -> MaterialTheme.colorScheme.onSurface }
+    @Composable fun status() = Text(status, style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (marked) FontWeight.Bold else FontWeight.Normal, color = if (marked || highlight) fg else MaterialTheme.colorScheme.onSurfaceVariant)
+    @Composable fun name(m: Modifier) = Column(m) {
+        Text(name, color = fg, fontWeight = if (marked || highlight) FontWeight.SemiBold else FontWeight.Normal)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = if (marked || highlight) fg else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Surface(Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = RoundedCornerShape(8.dp), color = bg) {
         BoxWithConstraints {
             val compact = isCompact(maxWidth)
@@ -238,7 +269,7 @@ internal fun EventRow(e: DayEvent) {
 internal fun mergeRows(rows: List<Occurrence>, byId: Map<String, Character>): List<Pair<Occurrence, List<Character>>> {
     val out = LinkedHashMap<String, Pair<Occurrence, MutableList<Character>>>()
     for (o in rows) {
-        val personal = o.choice != null || o.solo != null
+        val personal = o.choice != null || o.solo != null || o.deadline != null
         val k = if (personal) "${o.charId}|${o.key}|${o.minute}|${o.kind}" else "${o.key}|${o.minute}|${o.kind}|${o.title}|${o.where}"
         val ch = byId[o.charId]
         if (ch == null && o.noteId == null) continue   // a one-off reminder may have no character
@@ -367,18 +398,20 @@ private fun BattleDialog(model: AppModel, alliance: String, day: Int, onClose: (
 @Composable
 internal fun OccurrenceRow(o: Occurrence, chars: List<Character>, now: Long, zone: ZoneId, onChoose: () -> Unit) {
     val past = o.minute != null && o.atMs < now
-    val clickable = o.choice != null || o.solo != null || o.key == BATTLE_KEY || o.noteId != null
+    val clickable = o.choice != null || o.solo != null || (o.deadline != null && !o.deadline.viaPick) || o.key == BATTLE_KEY || o.noteId != null
     val hl = kvkHighlight()
     val status = when (o.kind) {
         Kind.CHOICE_PENDING -> if (o.solo != null) "time not set" else "legion not set"
         Kind.CHOICE_NONE -> "not playing"
         Kind.BATTLE_TBD -> "time TBD"
+        Kind.DEADLINE -> if (o.deadline?.done == true) "✓ done" else null
         Kind.TIMED -> if (o.choice != null && !o.choice.explicit) "usual legion"
             else if (o.solo != null && !o.solo.explicit) "usual time" else null
     }
     val chip = if (!clickable) null else when (o.kind) {
         Kind.CHOICE_PENDING -> if (o.solo != null) "✏️ Set time" else "✏️ Choose"
         Kind.BATTLE_TBD -> "✏️ Set time"
+        Kind.DEADLINE -> if (o.deadline?.done == true) "Undo" else "✓ Done"
         else -> "✏️"
     }
     val shortChip = chip?.replace("Set time", "Set")
@@ -403,7 +436,7 @@ internal fun OccurrenceRow(o: Occurrence, chars: List<Character>, now: Long, zon
                     Row(verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
                             if (o.minute != null) {
-                                Text(fmtUtc(o.atMs), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(o.utcText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Hint(fmtLocal(o.atMs, zone))
                             } else Text(if (o.kind == Kind.BATTLE_TBD) "TBD" else "—", style = MaterialTheme.typography.labelLarge)
                         }
@@ -417,7 +450,7 @@ internal fun OccurrenceRow(o: Occurrence, chars: List<Character>, now: Long, zon
                     // the button sits under the time, so the title keeps the width
                     Column(Modifier.width(96.dp)) {
                         if (o.minute != null) {
-                            Text(fmtUtc(o.atMs), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text(o.utcText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             Hint(fmtLocal(o.atMs, zone))
                         } else Text(if (o.kind == Kind.BATTLE_TBD) "TBD" else "—", style = MaterialTheme.typography.labelLarge)
                         if (shortChip != null) Box(Modifier.padding(top = 6.dp)) { RowChip(shortChip) }
@@ -452,7 +485,7 @@ private fun LegionDialog(model: AppModel, o: Occurrence, onClose: () -> Unit) {
     val now = model.now
     AlertDialog(
         onDismissRequest = onClose,
-        title = { DialogTitle(o.emoji.let { displayEmoji(it) }, shortName(c.group.group)) },
+        title = { DialogTitle(o.emoji.let { displayEmoji(it) }, shortName(model.state, c.group.group)) },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {

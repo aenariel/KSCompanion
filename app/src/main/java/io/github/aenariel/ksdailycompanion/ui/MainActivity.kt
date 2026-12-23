@@ -16,6 +16,7 @@ import io.github.aenariel.ksdailycompanion.data.Log
 import io.github.aenariel.ksdailycompanion.data.Store
 import io.github.aenariel.ksdailycompanion.data.Updates
 import io.github.aenariel.ksdailycompanion.model.CompanionState
+import io.github.aenariel.ksdailycompanion.model.withShared
 import io.github.aenariel.ksdailycompanion.notify.Notifier
 import io.github.aenariel.ksdailycompanion.notify.Scheduler
 
@@ -72,7 +73,7 @@ class AppModel(private val ctx: Context) {
             val (fresh, msg) = Store.fetchEvents(snapshot)
             if (!msg.startsWith("Could not")) Store.setLastFetch(ctx, System.currentTimeMillis())
             Handler(Looper.getMainLooper()).post {
-                if (fresh != null) update("events update") { it.copy(shared = fresh.shared, sharedVersion = fresh.sharedVersion) }
+                if (fresh != null) update("events update") { withShared(it, fresh.shared, fresh.sharedVersion) }
                 if (!quiet || fresh != null) message = msg
             }
         }.start()
